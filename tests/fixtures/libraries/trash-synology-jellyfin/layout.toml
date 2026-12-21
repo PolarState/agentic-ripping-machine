@@ -1,0 +1,69 @@
+name = "trash-synology-jellyfin"
+server = "jellyfin"
+summary = "TRaSH /data tree on a Synology (/volume1/data) for Jellyfin: [tmdbid-]/[tvdbid-] tags, Radarr's '- {Edition}' braces, Sonarr's anime format with absolute numbers after SxxEyy, separate anime and anime-movies libraries."
+sources = [
+  "https://trash-guides.info/File-and-Folder-Structure/How-to-set-up/Synology/",
+  "https://trash-guides.info/Radarr/Radarr-recommended-naming-scheme/",
+  "https://trash-guides.info/Sonarr/Sonarr-recommended-naming-scheme/",
+  "https://forum.jellyfin.org/t-absolute-numbering-for-anime?pid=48523",
+]
+
+[owner]   # TRaSH Synology example: docker user 1035, group users 100
+uid = 1035
+gid = 100
+dir_mode = "0775"
+file_mode = "0664"
+
+[[sections]]
+path = "/volume1/data/media/movies"
+kind = "movies"
+audience = "all"
+
+[[sections]]
+path = "/volume1/data/media/anime-movies"
+kind = "movies"
+audience = "all"
+genre = "anime"
+
+[[sections]]
+path = "/volume1/data/media/tv"
+kind = "tv"
+audience = "all"
+
+[[sections]]
+path = "/volume1/data/media/anime"
+kind = "tv"
+audience = "all"
+genre = "anime"
+
+[naming]
+movie = "{title} ({year}) [tmdbid-{tmdb}]/{title} ({year}) [tmdbid-{tmdb}] [{quality}]"
+episode = "{show} ({show_year}) [tvdbid-{tvdb}]/Season {season:02}/{show} ({show_year}) - S{season:02}E{episode:02} - {episode_title} [{quality}]"
+anime_episode = "{show} ({show_year}) [tvdbid-{tvdb}]/Season {season:02}/{show} ({show_year}) - S{season:02}E{episode:02} - {absolute:000} - {episode_title} [{quality}]"
+edition = " - {{{edition}}} (Radarr's Jellyfin scheme: edition in plain braces, a Jellyfin version label)"
+id_tag = "jellyfin"
+extras = "none"
+extras_unknown = "extras"
+specials = "Season 00"
+multi_episode = "S{season:02}E{first:02}-E{last:02}"
+
+[onboarding]
+must_ask = ["the rule for anime vs tv and anime-movies vs movies (Japanese animation? any animation?)"]
+notes = "Bleach Season 17 shows the anime format keeps TVDB seasons and puts the absolute number second: never S01E367."
+
+[[expect]]
+disc = "PRINCESS_BRIDE_CE"
+kind = "movie"
+tmdb = 2493
+main = "/volume1/data/media/movies/The Princess Bride (1987) [tmdbid-2493]/The Princess Bride (1987) [tmdbid-2493]"
+match = "prefix"
+
+[[expect]]
+disc = "Mad Men Season 2"
+kind = "tv"
+tmdb = 1104
+tvdb = 80337
+season = 2
+episode = 1
+main = "/volume1/data/media/tv/Mad Men (2007) [tvdbid-80337]/Season 02/Mad Men (2007) - S02E01 - For Those Who Think Young"
+match = "prefix"

@@ -1,0 +1,22 @@
+/srv/media/movies/Blade Runner (1982)/Blade Runner (1982).mkv
+/srv/media/movies/Batman Begins (2005)/Batman Begins (2005).mkv
+/srv/media/movies/Batman Begins (2005)/Trailers/Teaser.mkv
+/srv/media/movies/Amelie (2001)/Amelie (2001).mkv
+/srv/media/movies-4k/Blade Runner (1982)/Blade Runner (1982).mkv
+/srv/media/movies-4k/Spirited Away (2001)/Spirited Away (2001).mkv
+/srv/media/kids-movies/Paddington (2014)/Paddington (2014).mkv
+/srv/media/kids-movies/Paddington (2014)/Featurettes/Paddington Bear Through the Years.mkv
+/srv/media/kids-movies/My Neighbor Totoro (1988)/My Neighbor Totoro (1988).mkv
+/srv/media/kids-movies/Spirited Away (2001)/Spirited Away (2001).mkv
+/srv/media/documentaries/Free Solo (2018)/Free Solo (2018).mkv
+/srv/media/concerts/Stop Making Sense (1984)/Stop Making Sense (1984).mkv
+/srv/media/tv/Mad Men (2007)/Season 01/Mad Men (2007) - s01e01 - Smoke Gets in Your Eyes.mkv
+/srv/media/tv/Mad Men (2007)/Season 01/Mad Men (2007) - s01e02 - Ladies Room.mkv
+/srv/media/tv/Band of Brothers (2001)/Season 01/Band of Brothers (2001) - s01e01 - Currahee.mkv
+/srv/media/tv-4k/Planet Earth (2006)/Season 01/Planet Earth (2006) - s01e01 - From Pole to Pole.mkv
+/srv/media/kids-tv/Bluey (2018)/Season 01/Bluey (2018) - s01e01 - Magic Xylophone.mkv
+/srv/media/kids-tv/Bluey (2018)/Season 01/Bluey (2018) - s01e02 - Hospital.mkv
+/srv/media/documentary-tv/Planet Earth (2006)/Season 01/Planet Earth (2006) - s01e01 - From Pole to Pole.mkv
+/srv/media/tv-dvr/The Daily Show (1996)/Season 2024/The Daily Show (1996) - 2024-03-04 - Guest.ts
+/srv/media/videos-misc/Home Videos/2019 Beach Trip.mp4
+/srv/media/videos-misc/Workouts/Yoga Week 1.mp4

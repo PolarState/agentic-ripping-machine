@@ -1,0 +1,79 @@
+# disc-ripper with Docker Compose. Copy this file to compose.yaml next to a checkout of the source, change the
+# host paths on the left of each volume, then:
+#
+#   docker compose build                                  # accepts the MakeMKV licence (build arg below)
+#   mkdir -p config/home                                  # the container runs as uid 1000: the folders it
+#   sudo chown -R 1000:1000 config /srv/discs             # writes (config, images, runs, staging, thediscdb,
+#                                                         # library) must be writable by uid 1000
+#   docker compose run --rm --entrypoint cat disc-ripper \
+#     /usr/local/share/doc/disc-ripper/config.example.toml > config/disc-ripper.toml   # then edit it
+#   docker compose run --rm --entrypoint claude disc-ripper auth login                 # sign the agent in, once
+#   docker compose up -d                                  # watch the drive; insert a disc
+#   docker compose logs -f
+#
+# Sign-ins: the agent signs in with its own vendor's login, inside the container, and keeps its credentials
+# under /config/home (here ./config/home). This image and this file never hold any. Other agents: see [agent]
+# in config.example.toml.
+#
+# MakeMKV's key: put the free beta key (https://forum.makemkv.com/forum/viewtopic.php?t=1053) or your purchased
+# key in ./config/home/.MakeMKV/settings.conf as the line   app_Key = "T-..."
+
+services:
+  disc-ripper:
+    build:
+      context: .
+      args:
+        MAKEMKV_ACCEPT_EULA: "yes"      # building compiles MakeMKV and accepts its licence: makemkv.com/eula
+    image: disc-ripper:latest
+    restart: unless-stopped
+    command: ["watch"]                  # capture each disc inserted into [drives] devices, then process it
+    # The image's entrypoint is tini, which reaps the processes agents leave behind; so no `init: true` here.
+    # An image built before tini was added (its entrypoint is plain disc-ripper) needs `init: true`.
+
+    # The optical drive. The block device (/dev/sr0) is what ddrescue images, what lsdvd and blkid read, and
+    # what the tray is ejected through. MakeMKV talks to the drive through its SCSI generic node (/dev/sgN),
+    # which Blu-ray decryption needs. Find the drive's sg node with
+    #   ls /sys/block/sr0/device/scsi_generic/        (or: lsscsi -g)
+    # and load the sg module if there is none (modprobe sg). Add both nodes for each drive you list in
+    # [drives] devices. No privileged mode or extra capabilities are needed.
+    devices:
+      - /dev/sr0:/dev/sr0
+      - /dev/sg0:/dev/sg0               # the sg node of sr0 on your machine; often not sg0
+
+    # The container runs as uid 1000 ("ripper"), a member of the image's cdrom group (gid 24). Devices keep
+    # their host owner, so if the host's cdrom group has another gid (stat -c %g /dev/sr0), add it here.
+    # group_add:
+    #   - "24"
+
+    volumes:
+      # Settings (disc-ripper.toml) and the home folder: MakeMKV's settings.conf, each agent's own login.
+      - ./config:/config
+      # Disc images, one folder per disc. Blu-ray captures take ~50 GB each before retention removes them.
+      - /srv/discs/images:/data/images
+      # Every agent run: prompts, tool calls, frames, answers.
+      - /srv/discs/runs:/data/runs
+      # Rips waiting to be filed, and held discs. Each rip needs room while it runs (5-10 GB a DVD, 50-150 GB a
+      # Blu-ray at its peak). Put it on the same fast disk as the images, away from the library, if you like:
+      # filing then copies each file into the library instead of renaming it (minutes per disc; the library's
+      # disk needs room for it, checked before filing starts). See docs/settings.md, "Staging on the image disk".
+      - /srv/discs/staging:/data/staging
+      # Your Jellyfin or Plex library; filing writes into it (paths.library_out can point elsewhere).
+      - /srv/media:/data/library
+      # A local copy of TheDiscDB's catalogue (a sparse git clone of tens of MB), cloned when the watcher starts and refreshed
+      # every thediscdb.update_hours while watching. Keep it on a volume so it survives a new container.
+      - /srv/discs/thediscdb:/data/thediscdb
+      # Optional: where [retention] mode = "archive" moves filed discs' images (archive_to = "/archive"). Any path
+      # the host has mounted: a second disk, or an NFS/SMB share mounted on the host (or a compose volume with
+      # driver_opts type nfs/cifs). The folder must exist; disc-ripper does not create it, so an unmounted share
+      # is refused rather than filled on the container's own disk.
+      # - /mnt/nas/disc-images:/archive
+      # These are the settings' default paths ([paths] in disc-ripper.toml); change both sides together.
+
+    environment:
+      TZ: Europe/Berlin                 # your time zone, for logs and run folder names
+      # A TMDb API key (free: themoviedb.org/settings/api). Or leave it out and put the key in
+      # ./config/tmdb_key, which config.example.toml reads (tmdb.api_key_file).
+      # TMDB_API_KEY: "..."
+      # Optional: another ACP agent than claude-agent-acp, as a JSON list, and the model it should use.
+      # DR_AGENT_COMMAND: '["codex-acp"]'
+      # DR_AGENT_MODEL: ""

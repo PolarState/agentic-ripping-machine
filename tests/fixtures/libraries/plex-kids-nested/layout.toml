@@ -1,0 +1,68 @@
+name = "plex-kids-nested"
+server = "plex"
+summary = "Plex's own tip for kids libraries: the library roots are one level down (Movies/Kids, Movies/Regular, TV Shows/Kids, TV Shows/Regular). An older, untidy library: show folders without years, unpadded 'Season 1', episode files without titles, a loose film beside the folders, a scene-named file inside a proper folder, an edition as a plain ' - Special Edition' suffix."
+sources = [
+  "https://support.plex.tv/articles/naming-and-organizing-your-tv-show-files/",
+  "https://support.plex.tv/articles/naming-and-organizing-your-movie-media-files/",
+  "https://support.plex.tv/articles/200381043-multi-version-movies/",
+]
+
+[owner]
+uid = 1000
+gid = 1000
+dir_mode = "0755"
+file_mode = "0644"
+
+[[sections]]
+path = "/mnt/media/Movies/Regular"
+kind = "movies"
+audience = "all"
+
+[[sections]]
+path = "/mnt/media/Movies/Kids"
+kind = "movies"
+audience = "kids"
+
+[[sections]]
+path = "/mnt/media/TV Shows/Regular"
+kind = "tv"
+audience = "all"
+
+[[sections]]
+path = "/mnt/media/TV Shows/Kids"
+kind = "tv"
+audience = "kids"
+
+[naming]
+movie = "{title} ({year})/{title} ({year})"
+episode = "{show}/Season {season}/{show} - s{season:02}e{episode:02}"
+edition = "' - {edition}' (a Plex version suffix, so Plex merges it with the theatrical cut)"
+id_tag = "none"
+extras = "plex-folders"
+extras_unknown = "Other"
+specials = "Specials"
+multi_episode = "s{season:02}e{first:02}-e{last:02}"
+kids_rule = "same as disc-ripper's default: G or PG with genre Animation or Family; TV-Y, TV-Y7, TV-G"
+
+[onboarding]
+must_ask = []
+notes = "Kids and Regular are library roots, not titles. The Office (US) and (UK) are told apart by country, not year. Follow the existing show's own folder style when adding a season."
+
+[[expect]]
+disc = "PRINCESS_BRIDE_CE"
+kind = "movie"
+tmdb = 2493
+main = "/mnt/media/Movies/Regular/The Princess Bride (1987)/The Princess Bride (1987).mkv"
+match = "exact"
+extras_dir = "/mnt/media/Movies/Regular/The Princess Bride (1987)/Other"
+
+[[expect]]
+disc = "Mad Men Season 2"
+kind = "tv"
+tmdb = 1104
+tvdb = 80337
+season = 2
+episode = 1
+main = "/mnt/media/TV Shows/Regular/Mad Men/Season 2/Mad Men - s02e01"
+match = "prefix"
+note = "Existing folder 'Mad Men' (no year) and 'Season 1' (unpadded): Season 2 goes beside it in the same style. An episode title suffix is allowed."

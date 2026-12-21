@@ -1,0 +1,20 @@
+/mnt/media/Movies/Regular/Blade Runner (1982)/Blade Runner (1982).mkv
+/mnt/media/Movies/Regular/Batman Begins (2005)/Batman.Begins.2005.1080p.BluRay.x264.mkv
+/mnt/media/Movies/Regular/Aliens (1986)/Aliens (1986) - Special Edition.mkv
+/mnt/media/Movies/Regular/Aliens (1986)/Aliens (1986).mkv
+/mnt/media/Movies/Regular/Free Solo (2018).mkv
+/mnt/media/Movies/Kids/Toy Story (1995)/Toy Story (1995).mkv
+/mnt/media/Movies/Kids/Toy Story (1995)/Toy Story (1995).srt
+/mnt/media/Movies/Kids/Frozen (2013)/Frozen (2013).mp4
+/mnt/media/Movies/Kids/Paddington (2014)/Paddington (2014).mkv
+/mnt/media/Movies/Kids/My Neighbor Totoro (1988)/My Neighbor Totoro (1988).mkv
+/mnt/media/TV Shows/Regular/Mad Men/Season 1/Mad Men - s01e01.mkv
+/mnt/media/TV Shows/Regular/Mad Men/Season 1/Mad Men - s01e02.mkv
+/mnt/media/TV Shows/Regular/Mad Men/Season 1/Mad Men - s01e03.mkv
+/mnt/media/TV Shows/Regular/Band of Brothers/Season 1/Band of Brothers - s01e01.mkv
+/mnt/media/TV Shows/Regular/The Office (US)/Season 2/The Office (US) - s02e01.mkv
+/mnt/media/TV Shows/Regular/The Office (UK)/Season 1/The Office (UK) - s01e01.mkv
+/mnt/media/TV Shows/Kids/Bluey/Season 1/Bluey - s01e01.mkv
+/mnt/media/TV Shows/Kids/Bluey/Season 1/Bluey - s01e02.mkv
+/mnt/media/TV Shows/Kids/Bluey/Specials/Bluey - s00e01.mkv
+/mnt/media/TV Shows/Kids/Sesame Street/Season 1/Sesame Street - s01e01.mkv

@@ -1,0 +1,22 @@
+/mnt/user/data/media/movies/Blade Runner (1982) {tmdb-78}/Blade Runner (1982) {tmdb-78} - {edition-Final Cut} [Remux-2160p][TrueHD Atmos 7.1][DV HDR10][HEVC]-FraMeSToR.mkv
+/mnt/user/data/media/movies/Spirited Away (2001) {tmdb-129}/Spirited Away (2001) {tmdb-129} [Bluray-1080p][DTS-HD MA 5.1][x264]-GRP.mkv
+/mnt/user/data/media/movies/Paddington (2014) {tmdb-116149}/Paddington (2014) {tmdb-116149} [Bluray-1080p][DTS 5.1][x264]-GRP.mkv
+/mnt/user/data/media/movies/Free Solo (2018) {tmdb-515042}/Free Solo (2018) {tmdb-515042} [DSNP WEBDL-2160p][EAC3 5.1][DV HDR10][h265]-GRP.mkv
+/mnt/user/data/media/movies/Batman Begins (2005) {tmdb-272}/Batman Begins (2005) {tmdb-272} [Remux-1080p][DTS-HD MA 5.1][AVC]-GRP.mkv
+/mnt/user/data/media/movies/The Princess Bride (1987) {tmdb-2493}/The Princess Bride (1987) {tmdb-2493} [Bluray-1080p][DTS-HD MA 5.1][x264]-GRP.mkv
+/mnt/user/data/media/movies/The Princess Bride (1987) {tmdb-2493}/The Princess Bride (1987) {tmdb-2493} [Bluray-1080p][DTS-HD MA 5.1][x264]-GRP.en.srt
+/mnt/user/data/media/tv/Mad Men (2007) {tvdb-80337}/Season 01/Mad Men (2007) - S01E01 - Smoke Gets in Your Eyes [Bluray-1080p][DTS-HD MA 5.1][x264]-GRP.mkv
+/mnt/user/data/media/tv/Mad Men (2007) {tvdb-80337}/Season 01/Mad Men (2007) - S01E02 - Ladies Room [Bluray-1080p][DTS-HD MA 5.1][x264]-GRP.mkv
+/mnt/user/data/media/tv/Band of Brothers (2001) {tvdb-74205}/Season 01/Band of Brothers (2001) - S01E01-E02 - Currahee + Day of Days [Bluray-1080p][DTS 5.1][x264]-GRP.mkv
+/mnt/user/data/media/tv/The Office (US) (2005) {tvdb-73244}/Season 02/The Office (US) (2005) - S02E01 - The Dundies [AMZN WEBDL-1080p][AAC 2.0][h264]-GRP.mkv
+/mnt/user/data/media/tv/Planet Earth (2006) {tvdb-79257}/Season 01/Planet Earth (2006) - S01E01 - From Pole to Pole [Bluray-1080p][DTS-HD MA 5.1][x264]-GRP.mkv
+/mnt/user/data/media/music/
+/mnt/user/data/torrents/movies/Some.Movie.2023.1080p.BluRay.x264-GRP/Some.Movie.2023.1080p.BluRay.x264-GRP.mkv
+/mnt/user/data/torrents/tv/
+/mnt/user/data/torrents/music/
+/mnt/user/data/usenet/incomplete/
+/mnt/user/data/usenet/complete/movies/
+/mnt/user/data/usenet/complete/tv/
+/mnt/user/appdata/plex/
+/mnt/user/appdata/radarr/
+/mnt/user/appdata/sonarr/

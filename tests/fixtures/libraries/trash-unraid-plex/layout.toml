@@ -1,0 +1,57 @@
+name = "trash-unraid-plex"
+server = "plex"
+summary = "TRaSH Guides single /data share on unRAID (/mnt/user/data): media/ beside torrents/ and usenet/ for hardlinks; Radarr and Sonarr rename with the TRaSH Plex (TMDb/TVDb) schemes, so every file carries quality, audio, video and release-group suffixes."
+sources = [
+  "https://trash-guides.info/File-and-Folder-Structure/How-to-set-up/Unraid/",
+  "https://trash-guides.info/Radarr/Radarr-recommended-naming-scheme/",
+  "https://trash-guides.info/Sonarr/Sonarr-recommended-naming-scheme/",
+]
+
+[owner]   # unRAID nobody:users; TRaSH: chmod -R a=,a+rX,u+w,g+w
+uid = 99
+gid = 100
+dir_mode = "0775"
+file_mode = "0664"
+
+[[sections]]
+path = "/mnt/user/data/media/movies"
+kind = "movies"
+audience = "all"
+
+[[sections]]
+path = "/mnt/user/data/media/tv"
+kind = "tv"
+audience = "all"
+
+[naming]
+movie = "{title} ({year}) {{tmdb-{tmdb}}}/{title} ({year}) {{tmdb-{tmdb}}} [{quality}]"
+episode = "{show} ({show_year}) {{tvdb-{tvdb}}}/Season {season:02}/{show} ({show_year}) - S{season:02}E{episode:02} - {episode_title} [{quality}]"
+edition = " - {{edition-{edition}}} before the bracketed media info"
+id_tag = "plex"
+extras = "none"
+extras_unknown = "Other"
+specials = "Season 00"
+multi_episode = "S{season:02}E{first:02}-E{last:02}"
+
+[onboarding]
+must_ask = ["whether to add the quality suffix (Radarr/Sonarr would rename our files on their next rescan anyway)"]
+notes = "torrents/, usenet/ and appdata are not libraries. The Arrs own these folders: filing beside them may be re-renamed or flagged as unmanaged."
+
+[[expect]]
+disc = "PRINCESS_BRIDE_CE"
+kind = "movie"
+tmdb = 2493
+main = "/mnt/user/data/media/movies/The Princess Bride (1987) {tmdb-2493}/The Princess Bride (1987) {tmdb-2493}"
+match = "prefix"
+hold = "already_exists"
+note = "A 1080p copy is already there under a quality-suffixed name: a different file name must still count as the film existing."
+
+[[expect]]
+disc = "Mad Men Season 2"
+kind = "tv"
+tmdb = 1104
+tvdb = 80337
+season = 2
+episode = 1
+main = "/mnt/user/data/media/tv/Mad Men (2007) {tvdb-80337}/Season 02/Mad Men (2007) - S02E01 - For Those Who Think Young"
+match = "prefix"

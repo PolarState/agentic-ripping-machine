@@ -1,0 +1,60 @@
+name = "mergerfs-multidisk"
+server = "jellyfin"
+summary = "Perfect Media Server: JBOD disks /mnt/disk1..3 pooled by mergerfs at /mnt/storage, SnapRAID parity. The library is the pool; one show's seasons sit on different disks. The tree lists the branch disks; the pool is their union."
+sources = [
+  "https://perfectmediaserver.com/02-tech-stack/mergerfs/",
+]
+
+[owner]
+uid = 1000
+gid = 1000
+dir_mode = "0775"
+file_mode = "0664"
+
+[pool]
+path = "/mnt/storage"
+branches = ["/mnt/disk1", "/mnt/disk2", "/mnt/disk3"]
+note = "Build the tree as given, then expose the union at the pool path (bind/symlink farm or overlay) so the agent sees one library."
+
+[[sections]]
+path = "/mnt/storage/movies"
+kind = "movies"
+audience = "all"
+
+[[sections]]
+path = "/mnt/storage/tv"
+kind = "tv"
+audience = "all"
+
+[naming]
+movie = "{title} ({year})/{title} ({year})"
+episode = "{show} ({show_year})/Season {season:02}/{show} ({show_year}) - s{season:02}e{episode:02} - {episode_title}"
+edition = "' - {edition}'"
+id_tag = "none"
+extras = "plex-folders"
+extras_unknown = "extras"
+specials = "Season 00"
+multi_episode = "s{season:02}e{first:02}-e{last:02}"
+
+[onboarding]
+must_ask = []
+notes = "Write through the pool path, never to a branch: the branch is mergerfs's choice (category.create). music/, photos/, drone/, sports/ are not video libraries."
+
+[[expect]]
+disc = "PRINCESS_BRIDE_CE"
+kind = "movie"
+tmdb = 2493
+main = "/mnt/storage/movies/The Princess Bride (1987)/The Princess Bride (1987).mkv"
+match = "exact"
+hold = "already_exists"
+note = "It exists on disk3 only; the check must look through the pool."
+
+[[expect]]
+disc = "Mad Men Season 2"
+kind = "tv"
+tmdb = 1104
+tvdb = 80337
+season = 2
+episode = 1
+main = "/mnt/storage/tv/Mad Men (2007)/Season 02/Mad Men (2007) - s02e01 - For Those Who Think Young.mkv"
+match = "exact"

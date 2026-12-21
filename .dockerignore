@@ -1,0 +1,9 @@
+# Only Cargo.toml, Cargo.lock, src/, prompts/ and config.example.toml go into the image.
+target
+.git
+.beads
+disc_ripper
+research
+docs
+tests
+**/__pycache__

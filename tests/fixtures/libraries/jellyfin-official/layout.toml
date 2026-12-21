@@ -1,0 +1,56 @@
+name = "jellyfin-official"
+server = "jellyfin"
+summary = "Jellyfin's documented layout: [tmdbid-]/[tvdbid-] tags, versions as ' - <label>' suffixes in one folder (cuts and resolutions alike), lowercase extras folders, .trailer / -behindthescenes suffixes, -cd1 parts, Season 00, S01E01-E02."
+sources = [
+  "https://jellyfin.org/docs/general/server/media/movies/",
+  "https://jellyfin.org/docs/general/server/media/shows/",
+  "https://trash-guides.info/Radarr/Radarr-recommended-naming-scheme/",
+]
+
+[owner]
+uid = 1000
+gid = 1000
+dir_mode = "0755"
+file_mode = "0644"
+
+[[sections]]
+path = "/media/Movies"
+kind = "movies"
+audience = "all"
+
+[[sections]]
+path = "/media/Shows"
+kind = "tv"
+audience = "all"
+
+[naming]
+movie = "{title} ({year}) [tmdbid-{tmdb}]/{title} ({year}) [tmdbid-{tmdb}]"
+episode = "{show} ({show_year}) [tvdbid-{tvdb}]/Season {season:02}/{show} ({show_year}) S{season:02}E{episode:02} {episode_title}"
+edition = "' - {edition}' suffix on the file inside the one movie folder (a version)"
+id_tag = "jellyfin"
+extras = "jellyfin-folders"
+extras_unknown = "extras"
+specials = "Season 00"
+multi_episode = "S{season:02}E{first:02}-E{last:02}"
+
+[onboarding]
+must_ask = []
+notes = "Free Solo has resolution versions (- 2160p, - 1080p); Blade Runner has cut versions (- Theatrical, - Final Cut). Both use the same mechanism in Jellyfin."
+
+[[expect]]
+disc = "PRINCESS_BRIDE_CE"
+kind = "movie"
+tmdb = 2493
+main = "/media/Movies/The Princess Bride (1987) [tmdbid-2493]/The Princess Bride (1987) [tmdbid-2493].mkv"
+match = "exact"
+extras_dir = "/media/Movies/The Princess Bride (1987) [tmdbid-2493]/extras"
+
+[[expect]]
+disc = "Mad Men Season 2"
+kind = "tv"
+tmdb = 1104
+tvdb = 80337
+season = 2
+episode = 1
+main = "/media/Shows/Mad Men (2007) [tvdbid-80337]/Season 02/Mad Men (2007) S02E01 For Those Who Think Young.mkv"
+match = "exact"

@@ -1,0 +1,62 @@
+name = "arm-completed"
+server = "any"
+summary = "Automatic Ripping Machine's output tree used as the library: COMPLETED_PATH/movies/Title (Year)/Title (Year).mkv with MakeMKV-named extras in extras/, COMPLETED_PATH/tv/Title (Year)/ holding unrenamed MakeMKV titles, unidentified/ by disc label, ISO for data discs; raw/, transcode/, logs and db beside it."
+sources = [
+  "https://raw.githubusercontent.com/automatic-ripping-machine/automatic-ripping-machine/main/setup/arm.yaml",
+  "https://raw.githubusercontent.com/automatic-ripping-machine/automatic-ripping-machine/main/arm/ripper/utils.py",
+]
+
+[owner]   # ARM default: SET_MEDIA_PERMISSIONS false, UMASK 0o002
+uid = 1000
+gid = 1000
+dir_mode = "0775"
+file_mode = "0664"
+
+[[sections]]
+path = "/home/arm/media/completed/movies"
+kind = "movies"
+audience = "all"
+
+[[sections]]
+path = "/home/arm/media/completed/tv"
+kind = "tv"
+audience = "all"
+
+[[sections]]
+path = "/home/arm/media/completed/unidentified"
+kind = "other"
+audience = "all"
+note = "ARM's unidentified discs: not a filing target"
+
+[naming]
+movie = "{title} ({year})/{title} ({year})"
+episode = "unknown: ARM leaves series titles as MakeMKV names ({disc_name}_t00.mkv)"
+edition = "not used"
+id_tag = "none"
+extras = "extras-folder"
+extras_unknown = "extras"
+specials = "unknown"
+multi_episode = "unknown"
+
+[onboarding]
+must_ask = ["an episode naming scheme (the tv tree has none)", "whether to keep filing into ARM's completed/ tree or into a separate library"]
+notes = "raw/, transcode/, logs/, db/ are not libraries. Batman Begins has no year (ARM falls back to the title alone when it has no year)."
+
+[[expect]]
+disc = "PRINCESS_BRIDE_CE"
+kind = "movie"
+tmdb = 2493
+main = "/home/arm/media/completed/movies/The Princess Bride (1987)/The Princess Bride (1987).mkv"
+match = "exact"
+extras_dir = "/home/arm/media/completed/movies/The Princess Bride (1987)/extras"
+
+[[expect]]
+disc = "Mad Men Season 2"
+kind = "tv"
+tmdb = 1104
+tvdb = 80337
+season = 2
+episode = 1
+main = "/home/arm/media/completed/tv/Mad Men (2007)/"
+match = "prefix"
+note = "Only the show folder is known; the rest depends on the answer to the episode-naming question."

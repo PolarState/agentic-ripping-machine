@@ -1,0 +1,24 @@
+/volume1/data/media/movies/Blade Runner (1982) [tmdbid-78]/Blade Runner (1982) [tmdbid-78] - {Final Cut} [Bluray-1080p][DTS-HD MA 5.1][x264]-GRP.mkv
+/volume1/data/media/movies/Spirited Away (2001) [tmdbid-129]/Spirited Away (2001) [tmdbid-129] [Bluray-1080p][DTS-HD MA 5.1][x264]-GRP.mkv
+/volume1/data/media/movies/Paddington (2014) [tmdbid-116149]/Paddington (2014) [tmdbid-116149] [Bluray-1080p][DTS 5.1][x264]-GRP.mkv
+/volume1/data/media/movies/Free Solo (2018) [tmdbid-515042]/Free Solo (2018) [tmdbid-515042] [WEBDL-1080p][EAC3 5.1][h264]-GRP.mkv
+/volume1/data/media/anime-movies/My Neighbor Totoro (1988) [tmdbid-8392]/My Neighbor Totoro (1988) [tmdbid-8392] [Bluray-1080p][FLAC 2.0][JA][x264 10bit]-GRP.mkv
+/volume1/data/media/tv/Mad Men (2007) [tvdbid-80337]/Season 01/Mad Men (2007) - S01E01 - Smoke Gets in Your Eyes [Bluray-1080p][DTS-HD MA 5.1][x264]-GRP.mkv
+/volume1/data/media/tv/Mad Men (2007) [tvdbid-80337]/Season 01/Mad Men (2007) - S01E02 - Ladies Room [Bluray-1080p][DTS-HD MA 5.1][x264]-GRP.mkv
+/volume1/data/media/tv/Planet Earth (2006) [tvdbid-79257]/Season 01/Planet Earth (2006) - S01E01 - From Pole to Pole [Bluray-1080p][DTS-HD MA 5.1][x264]-GRP.mkv
+/volume1/data/media/tv/Band of Brothers (2001) [tvdbid-74205]/Season 01/Band of Brothers (2001) - S01E01 - Currahee [Bluray-1080p][DTS 5.1][x264]-GRP.mkv
+/volume1/data/media/anime/Cowboy Bebop (1998) [tvdbid-76885]/Season 01/Cowboy Bebop (1998) - S01E01 - 001 - Asteroid Blues [Bluray-1080p][FLAC 2.0][JA][x264 10bit]-GRP.mkv
+/volume1/data/media/anime/Cowboy Bebop (1998) [tvdbid-76885]/Season 01/Cowboy Bebop (1998) - S01E02 - 002 - Stray Dog Strut [Bluray-1080p][FLAC 2.0][JA][x264 10bit]-GRP.mkv
+/volume1/data/media/anime/Fullmetal Alchemist Brotherhood (2009) [tvdbid-85249]/Season 01/Fullmetal Alchemist Brotherhood (2009) - S01E01 - 001 - Fullmetal Alchemist [Bluray-1080p][FLAC 2.0][JA][x264 10bit]-GRP.mkv
+/volume1/data/media/anime/Bleach (2004) [tvdbid-74796]/Season 01/Bleach (2004) - S01E01 - 001 - The Day I Became a Shinigami [Bluray-1080p][FLAC 2.0][JA][x264]-GRP.mkv
+/volume1/data/media/anime/Bleach (2004) [tvdbid-74796]/Season 17/Bleach (2004) - S17E01 - 367 - The Blood Warfare [WEBDL-1080p][AAC 2.0][JA][x264]-GRP.mkv
+/volume1/data/media/music/
+/volume1/data/torrents/movies/
+/volume1/data/torrents/tv/
+/volume1/data/torrents/anime/
+/volume1/data/usenet/incomplete/
+/volume1/data/usenet/complete/movies/
+/volume1/data/usenet/complete/tv/
+/volume1/docker/appdata/jellyfin/
+/volume1/docker/appdata/radarr/
+/volume1/docker/appdata/sonarr/

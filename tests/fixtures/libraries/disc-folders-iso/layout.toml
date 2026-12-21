@@ -1,0 +1,56 @@
+name = "disc-folders-iso"
+server = "jellyfin"
+summary = "A collection kept as discs: VIDEO_TS and BDMV folder structures, whole-disc ISOs, a two-disc film as disc1/disc2 ISOs, TV seasons as one ISO per disc, beside a few MKV rips (one with a MakeMKV-named extra)."
+sources = [
+  "https://jellyfin.org/docs/general/server/media/movies/",
+  "https://kodi.wiki/view/Naming_video_files/Movies",
+  "https://support.plex.tv/articles/naming-and-organizing-your-movie-media-files/",
+]
+
+[owner]
+uid = 1000
+gid = 1000
+dir_mode = "0755"
+file_mode = "0644"
+
+[[sections]]
+path = "/data/media/movies"
+kind = "movies"
+audience = "all"
+
+[[sections]]
+path = "/data/media/shows"
+kind = "tv"
+audience = "all"
+
+[naming]
+movie = "{title} ({year})/{title} ({year})"
+episode = "{show} ({show_year})/Season {season:02}/{show} ({show_year}) S{season:02}E{episode:02}"
+edition = "' - {edition}'"
+id_tag = "jellyfin"
+extras = "extras-folder"
+extras_unknown = "extras"
+specials = "Season 00"
+multi_episode = "S{season:02}E{first:02}-E{last:02}"
+
+[onboarding]
+must_ask = ["whether new rips should be MKV (disc-ripper's output) or kept as the disc image"]
+notes = "VIDEO_TS/, AUDIO_TS/, BDMV/, CERTIFICATE/ and their files are one title each, not many. Disc-named ISOs (MAD_MEN_S1_D1.iso) carry no episode numbers."
+
+[[expect]]
+disc = "PRINCESS_BRIDE_CE"
+kind = "movie"
+tmdb = 2493
+main = "/data/media/movies/The Princess Bride (1987)/The Princess Bride (1987).mkv"
+match = "exact"
+extras_dir = "/data/media/movies/The Princess Bride (1987)/extras"
+
+[[expect]]
+disc = "Mad Men Season 2"
+kind = "tv"
+tmdb = 1104
+tvdb = 80337
+season = 2
+episode = 1
+main = "/data/media/shows/Mad Men (2007)/Season 02/Mad Men (2007) S02E01"
+match = "prefix"

@@ -1,0 +1,24 @@
+/data/media/movies/Aliens (1986)/VIDEO_TS/VIDEO_TS.IFO
+/data/media/movies/Aliens (1986)/VIDEO_TS/VIDEO_TS.BUP
+/data/media/movies/Aliens (1986)/VIDEO_TS/VIDEO_TS.VOB
+/data/media/movies/Aliens (1986)/VIDEO_TS/VTS_01_0.IFO
+/data/media/movies/Aliens (1986)/VIDEO_TS/VTS_01_0.BUP
+/data/media/movies/Aliens (1986)/VIDEO_TS/VTS_01_1.VOB
+/data/media/movies/Aliens (1986)/VIDEO_TS/VTS_01_2.VOB
+/data/media/movies/Aliens (1986)/AUDIO_TS/
+/data/media/movies/Blade Runner (1982) [tmdbid-78]/BDMV/index.bdmv
+/data/media/movies/Blade Runner (1982) [tmdbid-78]/BDMV/MovieObject.bdmv
+/data/media/movies/Blade Runner (1982) [tmdbid-78]/BDMV/PLAYLIST/00800.mpls
+/data/media/movies/Blade Runner (1982) [tmdbid-78]/BDMV/CLIPINF/00000.clpi
+/data/media/movies/Blade Runner (1982) [tmdbid-78]/BDMV/STREAM/00000.m2ts
+/data/media/movies/Blade Runner (1982) [tmdbid-78]/BDMV/STREAM/00001.m2ts
+/data/media/movies/Blade Runner (1982) [tmdbid-78]/CERTIFICATE/id.bdmv
+/data/media/movies/Spirited Away (2001)/Spirited Away (2001).iso
+/data/media/movies/The Lord of the Rings The Fellowship of the Ring (2001)/The Lord of the Rings The Fellowship of the Ring (2001) - disc1.iso
+/data/media/movies/The Lord of the Rings The Fellowship of the Ring (2001)/The Lord of the Rings The Fellowship of the Ring (2001) - disc2.iso
+/data/media/movies/Paddington (2014)/Paddington (2014).mkv
+/data/media/movies/Paddington (2014)/extras/PADDINGTON_t03.mkv
+/data/media/shows/Mad Men (2007)/Season 01/MAD_MEN_S1_D1.iso
+/data/media/shows/Mad Men (2007)/Season 01/MAD_MEN_S1_D2.iso
+/data/media/shows/Planet Earth (2006)/Season 01/Planet Earth (2006) S01E01.mkv
+/data/media/shows/Planet Earth (2006)/Season 01/Planet Earth (2006) S01E02.mkv

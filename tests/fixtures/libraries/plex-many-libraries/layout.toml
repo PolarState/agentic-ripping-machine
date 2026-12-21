@@ -1,0 +1,111 @@
+name = "plex-many-libraries"
+server = "plex"
+summary = "One sibling folder per Plex library: movies, movies-4k, kids-movies, documentaries, concerts, tv, tv-4k, kids-tv, documentary-tv, tv-dvr, videos-misc. Plain Title (Year) naming without ID tags. Some titles are in two libraries on purpose (4K copy, kids copy)."
+sources = [
+  "https://forums.plex.tv/t/how-do-you-organize-your-plex-content/412568",
+  "https://forums.plex.tv/t/sepertate-default-video-folder-for-kids-movies-and-kids-tv-shows/305050",
+  "https://forums.plex.tv/t/seperate-4k-library/624756",
+  "https://trash-guides.info/File-and-Folder-Structure/How-to-set-up/Docker/",
+]
+
+[owner]
+uid = 1000
+gid = 1000
+dir_mode = "0775"
+file_mode = "0664"
+
+[[sections]]
+path = "/srv/media/movies"
+kind = "movies"
+audience = "all"
+
+[[sections]]
+path = "/srv/media/movies-4k"
+kind = "movies"
+audience = "all"
+quality = "uhd"
+
+[[sections]]
+path = "/srv/media/kids-movies"
+kind = "movies"
+audience = "kids"
+
+[[sections]]
+path = "/srv/media/documentaries"
+kind = "movies"
+audience = "all"
+genre = "documentary"
+
+[[sections]]
+path = "/srv/media/concerts"
+kind = "movies"
+audience = "all"
+genre = "music"
+
+[[sections]]
+path = "/srv/media/tv"
+kind = "tv"
+audience = "all"
+
+[[sections]]
+path = "/srv/media/tv-4k"
+kind = "tv"
+audience = "all"
+quality = "uhd"
+
+[[sections]]
+path = "/srv/media/kids-tv"
+kind = "tv"
+audience = "kids"
+
+[[sections]]
+path = "/srv/media/documentary-tv"
+kind = "tv"
+audience = "all"
+genre = "documentary"
+
+[[sections]]
+path = "/srv/media/tv-dvr"
+kind = "tv"
+audience = "all"
+note = "Plex DVR recordings: not a filing target"
+
+[[sections]]
+path = "/srv/media/videos-misc"
+kind = "other"
+audience = "all"
+note = "home videos, workouts: not a filing target"
+
+[naming]
+movie = "{title} ({year})/{title} ({year})"
+episode = "{show} ({show_year})/Season {season:02}/{show} ({show_year}) - s{season:02}e{episode:02} - {episode_title}"
+edition = "{{edition-{edition}}}"
+id_tag = "none"
+extras = "plex-folders"
+extras_unknown = "Other"
+specials = "Season 00"
+multi_episode = "s{season:02}e{first:02}-e{last:02}"
+kids_rule = "same as disc-ripper's default: G or PG with genre Animation or Family; TV-Y, TV-Y7, TV-G"
+
+[onboarding]
+must_ask = ["the kids rule", "whether a UHD disc goes to movies-4k only, or to both movies and movies-4k", "whether documentaries and concerts are chosen by TMDb genre"]
+notes = "Spirited Away sits in movies-4k and kids-movies: the same film in two sections is normal here and must not raise already_exists across sections."
+
+[[expect]]
+disc = "PRINCESS_BRIDE_CE"
+kind = "movie"
+tmdb = 2493
+main = "/srv/media/movies/The Princess Bride (1987)/The Princess Bride (1987).mkv"
+match = "exact"
+extras_dir = "/srv/media/movies/The Princess Bride (1987)/Other"
+note = "PG, genres Adventure/Comedy/Fantasy/Romance (TMDb, 2026-12-17): not kids under the stated rule."
+
+[[expect]]
+disc = "Mad Men Season 2"
+kind = "tv"
+tmdb = 1104
+tvdb = 80337
+season = 2
+episode = 1
+main = "/srv/media/tv/Mad Men (2007)/Season 02/Mad Men (2007) - s02e01 - For Those Who Think Young.mkv"
+match = "exact"

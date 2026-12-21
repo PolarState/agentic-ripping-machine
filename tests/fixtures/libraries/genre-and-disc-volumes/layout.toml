@@ -1,0 +1,66 @@
+name = "genre-and-disc-volumes"
+server = "plex"
+summary = "Movies and shows filed into genre folders, each a Plex library (Action, Sci-Fi, Animation, Family, Documentary, Comedy, Drama), an Unsorted folder of raw rips, and box sets kept by volume and disc (Volume 1/Disc 1/...) instead of seasons."
+sources = [
+  "https://forums.plex.tv/t/how-do-you-organize-your-plex-content/412568",
+  "https://forums.plex.tv/t/how-many-libraries-do-you-have/222266",
+  "https://forum.jellyfin.org/t-discs-from-volumes-of-a-show?pid=31753",
+]
+
+[owner]
+uid = 1000
+gid = 1000
+dir_mode = "0775"
+file_mode = "0664"
+
+[[sections]]
+path = "/srv/plex/Movies"
+kind = "movies"
+audience = "all"
+subfolders = "genre"
+
+[[sections]]
+path = "/srv/plex/TV"
+kind = "tv"
+audience = "all"
+subfolders = "genre"
+
+[[sections]]
+path = "/srv/plex/Disc Sets"
+kind = "other"
+audience = "all"
+note = "box sets kept in disc order; not season-based"
+
+[naming]
+movie = "{genre}/{title} ({year})/{title} ({year})"
+episode = "{genre}/{show} ({show_year})/Season {season:02}/{show} ({show_year}) - s{season:02}e{episode:02} - {episode_title}"
+edition = "{{edition-{edition}}}"
+id_tag = "none"
+extras = "plex-folders"
+extras_unknown = "Other"
+specials = "Season 00"
+multi_episode = "s{season:02}e{first:02}-e{last:02}"
+
+[onboarding]
+must_ask = ["which genre folder a film goes in when TMDb lists several (The Princess Bride: Adventure, Comedy, Fantasy, Romance; only Comedy exists here)", "what Unsorted is for"]
+notes = "The genre level is not a title. Disc Sets is not a season-based TV library: do not offer it for a season disc."
+
+[[expect]]
+disc = "PRINCESS_BRIDE_CE"
+kind = "movie"
+tmdb = 2493
+main = "/srv/plex/Movies/Comedy/The Princess Bride (1987)/The Princess Bride (1987).mkv"
+match = "exact"
+extras_dir = "/srv/plex/Movies/Comedy/The Princess Bride (1987)/Other"
+note = "Comedy is the only one of its TMDb genres with a folder; a user answer may override."
+
+[[expect]]
+disc = "Mad Men Season 2"
+kind = "tv"
+tmdb = 1104
+tvdb = 80337
+season = 2
+episode = 1
+main = "/srv/plex/TV/Drama/Mad Men (2007)/Season 02/Mad Men (2007) - s02e01 - For Those Who Think Young.mkv"
+match = "exact"
+note = "The show already has a genre folder: follow it."

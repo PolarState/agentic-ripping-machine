@@ -1,0 +1,87 @@
+{
+  "about": "dr-3o6: a yoga DVD of four practices TMDb does not list (a same-named 2008 Shiva Rea title is another programme). identify: an answer in the new `unlisted` shape, written for this test from the issue's facts (title, year, people, part names, lengths, kids or not); its evidence and search lines are illustrative, not the agent's words, parts as the case back names them. rip: disc-ripper rip of the image on 2026-12-20 (title 1, the 91 s GaiamTV promo, is under rip.min_title_s and not ripped).",
+  "identify": {
+    "kind": "movie",
+    "title": "Flow Yoga for Beginners",
+    "year": 2015,
+    "confidence": 0.9,
+    "evidence": [
+      "title 2 0:15: 'Gaiam presents Flow Yoga for Beginners with Rodney Yee and Colleen Saidman Yee'",
+      "case back: Ready & Go Flow, Energy Flow, Empowered Flow, Focus Flow; lengths match titles 2, 3, 6, 7"
+    ],
+    "unlisted": {
+      "searched": [
+        "tmdb_search 'Flow Yoga for Beginners' (movie): one result, 2008",
+        "tmdb_search 'Rodney Yee Flow Yoga' (movie): no results",
+        "disc_titles thediscdb: match false"
+      ],
+      "rejected": [
+        {
+          "candidate": "Flow Yoga for Beginners (2008), TMDb movie",
+          "why": "Shiva Rea's programme: another teacher and year; this disc shows Rodney Yee and Colleen Saidman Yee, (c) 2015"
+        }
+      ],
+      "kids": false,
+      "kids_evidence": "an adult yoga instruction video",
+      "parts": [
+        {
+          "title": 2,
+          "name": "Ready & Go Flow"
+        },
+        {
+          "title": 3,
+          "name": "Energy Flow"
+        },
+        {
+          "title": 6,
+          "name": "Empowered Flow"
+        },
+        {
+          "title": 7,
+          "name": "Focus Flow"
+        }
+      ]
+    },
+    "extras": [
+      {
+        "title": 1,
+        "name": "GaiamTV promo"
+      }
+    ],
+    "notes": "four practices, one title each",
+    "capture": "0561519_FLOW_YOGA_FOR_BEGINNERS-20261220-0722"
+  },
+  "rip": {
+    "capture": "0561519_FLOW_YOGA_FOR_BEGINNERS-20261220-0722",
+    "files": [
+      {
+        "title": 2,
+        "file": "/staging/0561519_FLOW_YOGA_FOR_BEGINNERS-20261220-0722/B1_t00.mkv",
+        "length_s": 1446,
+        "bytes": 942550925,
+        "chapters": 9
+      },
+      {
+        "title": 3,
+        "file": "/staging/0561519_FLOW_YOGA_FOR_BEGINNERS-20261220-0722/B2_t01.mkv",
+        "length_s": 1322,
+        "bytes": 861531200,
+        "chapters": 8
+      },
+      {
+        "title": 6,
+        "file": "/staging/0561519_FLOW_YOGA_FOR_BEGINNERS-20261220-0722/B3_t02.mkv",
+        "length_s": 1484,
+        "bytes": 965486251,
+        "chapters": 8
+      },
+      {
+        "title": 7,
+        "file": "/staging/0561519_FLOW_YOGA_FOR_BEGINNERS-20261220-0722/B4_t03.mkv",
+        "length_s": 1506,
+        "bytes": 980316989,
+        "chapters": 6
+      }
+    ]
+  }
+}

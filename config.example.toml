@@ -1,0 +1,162 @@
+# disc-ripper settings. Mount the folder holding this file at /config (it is also the home folder of the
+# container's user: MakeMKV's settings.conf and each agent's own login live under /config/home).
+
+[paths]
+images = "/data/images"        # disc images, one folder per disc (DVD: disc.iso; Blu-ray: backup/)
+library = "/data/library"      # your media library, with the sections below as folders
+runs = "/data/runs"            # every agent run: prompts, tool calls, images, answers
+staging = "/data/staging"      # rips waiting to be filed (and held discs)
+                               # on another filesystem than library_out, filing copies (and checks the
+                               # library's free space first) instead of renaming
+scratch = ""                   # Blu-ray: where the disc is unpacked before decrypting (about the disc's size,
+                               # removed after); empty = inside the image folder. Set it (e.g. to staging) when
+                               # paths.images is small
+library_out = ""               # where filing writes; empty = library
+thediscdb = "/data/thediscdb"  # local copy of TheDiscDB's catalogue
+prompts = ""                   # a folder of identifier.md / reviewer.md replacing the built-in prompts
+makemkvcon = "makemkvcon"
+ocr_models = "/usr/local/share/rapidocr"              # the three PaddleOCR .onnx models
+onnxruntime = "/usr/local/lib/libonnxruntime.so"
+whisper_cli = "whisper-cli"                            # whisper.cpp, for the agents' `speech` tool
+whisper_model = "/usr/local/share/whisper/ggml-base.bin"  # its ggml model (multilingual base)
+
+[library]
+# The layout: `disc-ripper library setup` proposes it from your library and writes it here once you confirm.
+# Sections are folders under paths.library, each with a role: movies, kids_movies, tv, kids_tv (filing targets:
+# the first of each role) or other (a library folder never filed into). See docs/library-layout.md.
+sections = [
+    { path = "movies", role = "movies" },
+    { path = "kids_movies", role = "kids_movies" },
+    { path = "tv", role = "tv" },
+    { path = "kids_tv", role = "kids_tv" },
+]
+# Names without extension; {x:02} pads, <...> is left out when a value in it is unknown, {{ }} are literal braces.
+movie_pattern = "{title}< ({year})>/{title}< ({year})>"
+episode_pattern = "{show}< ({show_year})>/Season {season:02}/{show_folder} - s{season:02}e{episode:02}< - {episode_title}>"
+kids_split = true               # file children's films and shows into kids_movies / kids_tv
+kids_movie_certifications = ["G", "PG"]                 # with genre Animation or Family
+kids_tv_ratings = ["TV-Y", "TV-Y7", "TV-G", "TV-PG"]
+extras_folder = "extras"        # inside the film's or show's folder
+
+[tmdb]
+# A TMDb API key (free: https://www.themoviedb.org/settings/api). Or set TMDB_API_KEY.
+api_key_file = "/config/tmdb_key"
+region = "US"                   # country for certifications and ratings (ISO 3166-1)
+language = ""                   # e.g. "de-DE" for German episode names; empty: TMDb's default
+
+[agent]
+# Any Agent Client Protocol agent. Sign it in yourself, inside the container, with its own login:
+#   Claude:  command = ["claude-agent-acp"]   then: docker exec -it disc-ripper claude auth login
+#   Codex:   command = ["codex-acp"]          then: docker exec -it disc-ripper codex login --device-auth
+#   Gemini:  command = ["gemini", "--acp"]    then: docker exec -it disc-ripper gemini  (sign in)
+# Or give the agent an API key through env, e.g. env = { ANTHROPIC_API_KEY = "..." }.
+command = ["claude-agent-acp"]
+model = ""                      # empty: the agent's default
+reviewer_model = ""             # the reviewer's model; empty: model
+timeout_s = 3600
+env = {}
+concurrency = 1                 # agent sessions (identify, review) at once in watch's queue. Keep 1 for a local
+                                # model on one llama-server slot (a CPU model: 15-60+ min a disc); a cloud agent
+                                # can take more. Capture and eject never wait for it: see `disc-ripper queue`.
+
+[drives]
+devices = ["/dev/sr0"]          # pass each to the container: --device /dev/sr0 --device /dev/sg0 --group-add cdrom
+
+[notify]
+# Any number of targets; each gets every event unless `events` narrows it. Events: capturing, capture_failed,
+# filed, held (with the typed reasons), failed, resumed (watch restarted and queued interrupted discs again),
+# archived (retention moved an image), hook_failed (a command hook below failed). Test them with: disc-ripper notify test
+#
+# [[notify.targets]]
+# kind = "webhook"              # the event as JSON (Home Assistant, n8n, your own script)
+# url = "https://example.org/hooks/discs"
+#
+# [[notify.targets]]
+# kind = "discord"              # also: "slack" (an incoming-webhook URL)
+# url = "https://discord.com/api/webhooks/..."
+# events = ["filed", "held", "failed", "capture_failed"]
+#
+# [[notify.targets]]
+# kind = "ntfy"                 # url = the topic; token = an access token, if the topic needs one
+# url = "https://ntfy.sh/my-discs"
+#
+# [[notify.targets]]
+# kind = "gotify"               # url = the server; token = an application token
+# url = "https://gotify.example.org"
+# token = "..."
+webhook_url = ""                # older setting: one Discord webhook (still works)
+
+# Command hooks: run your own program on events (docs/hooks.md; examples/hooks/ has rsync-over-ssh and rclone
+# scripts). The program gets the event as JSON on stdin (what a webhook target is sent) and DR_EVENT, DR_CAPTURE,
+# DR_IMAGE_DIR, DR_RUN_DIR, DR_STAGING_DIR, DR_TITLE, DR_YEAR, DR_KIND, DR_SEASON, DR_LIBRARY, DR_FOLDER,
+# DR_FILED_PATHS (one per line), DR_HOLD_KINDS in its environment. Run directly (no shell), as the container's
+# user, after the event, one at a time, never holding up capture. A relative program path is in this folder
+# (/config). A non-zero exit or timeout sends hook_failed and retention keeps the disc's image until
+# `disc-ripper hooks run CAPTURE` succeeds. Check them with: disc-ripper config check
+#
+# [[hooks]]
+# events = ["filed"]                   # event names (as for notify); empty = all but hook_failed
+# command = ["hooks/rsync-over-ssh.sh", "backup@nas.example.org:/volume1/disc-images"]
+# timeout_s = 3600                     # then SIGTERM (SIGKILL 10 s later) to its process group
+
+[capture]
+# How hard a capture tries (ddrescue). Pass 1 copies everything readable, skipping stretches slower than
+# min_read_rate; after its first full sweep it ends once a pass1_diminish_s window rescues less than
+# pass1_diminish_bytes. Pass 2 retries what is left `retries` times, for at most retry_minutes (0: no limit).
+min_read_rate = 500000          # bytes/s
+pass1_diminish_s = 7200
+pass1_diminish_bytes = 50000000
+retries = 3
+retry_minutes = 0
+pass2_diminish_s = 1800
+pass2_diminish_bytes = 10000000
+stall_s = 1800                  # no progress for this long: the drive has hung
+repair_rounds = 25              # Blu-ray: rounds of re-reading what fails the disc's content hash check
+repair_before = 128             # sectors re-read before each bad spot
+repair_after = 1024             # and after it
+min_free_gb_dvd = 20            # free space needed in paths.images before a capture starts
+min_free_gb_bluray = 150        # disc.iso + the unpacked files + the decrypted titles: about 3x the disc, so
+                                # a BD-50 needs about 150 GB. Lowering it lets a capture start that may not
+                                # fit; the decrypt then checks the space it needs and fails the capture
+                                # (not verified, disc not ejected) rather than fill the disk
+eject = true
+resume = true                   # a disc inserted again (either drive) continues the earlier capture of it
+                                # that left sectors unread (same label, UUID, size): its ddrescue map goes on
+                                # where it stopped, summary.json gets another run, then it is processed again
+
+[rip]
+min_title_s = 120               # shorter titles are not ripped
+concurrency = 1                 # MakeMKV rips (and Blu-ray decrypts still to do) at once in watch's queue
+min_free_gb = 10                # left free in paths.staging after a rip: a rip whose titles (MakeMKV's sizes)
+                                # would leave less is not started; the disc is held as staging_space, and
+                                # `disc-ripper queue add CAPTURE` tries it again once there is room
+
+[filing]
+min_confidence = 0.8            # below this (identity or an episode map) a disc is held
+review = true                   # the reviewer agent checks a low-confidence plan first; false: a person does
+
+[identify]
+# A disc the agent identified from the disc itself (title card, credits, case text) but TMDb does not list: a
+# kids' music video, a yoga DVD. Off: held as not_on_tmdb, the hold naming the agent's title. On: filed under the
+# agent's title and year (no TMDb id), one file per program, several programs as "<Title> - <part>" in one folder.
+file_unlisted = false
+# unlisted_min_confidence = 0.8   # unset: filing.min_confidence; below it the plan is reviewed like any other
+unlisted_section = ""           # a section path from library.sections (e.g. one with role "other"); "": movies or kids_movies
+
+[thediscdb]
+enabled = true                  # look each disc up in TheDiscDB's catalogue
+update_hours = 24               # refresh the local copy while watching; 0: never
+
+[retention]
+# Delete a disc image (Blu-ray: ~47 GB plus titles/) once its disc is in the library: "never", "after_filing",
+# or "after_days" (`days` after filing; the watcher checks hourly). Or "archive": move it into `archive_to`
+# (`days` after filing, default 0 = right after filing): copied to <archive_to>/<capture>.partial, every file's
+# size and sha256 compared, renamed into place, then the image deleted; a restart resumes the copy. Held,
+# failed or unfinished discs, images with unread areas or capture errors, and discs whose [[hooks]] are still to
+# run or failed are always kept. See what it would do: disc-ripper retention
+mode = "never"
+# days = 7                      # after_days: default 7; archive: default 0
+# archive_to = "/archive"       # archive: any mounted folder (second disk, NFS/SMB share); must exist
+
+[tools]
+workers = 2                     # OCR jobs in parallel

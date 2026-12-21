@@ -1,0 +1,57 @@
+name = "kodi-flat"
+server = "kodi"
+summary = "A Kodi HTPC under a home directory: a flat movie folder (files side by side, .nfo and -poster/-fanart artwork), folders only where needed (stacked cd1/cd2, Extras); shows with unpadded 'Season 1' and FileBot-style 1x01 names; mixed separators (underscores, dots, lower case)."
+sources = [
+  "https://kodi.wiki/view/Naming_video_files/Movies",
+  "https://kodi.wiki/view/Naming_video_files/TV_shows",
+  "https://kodi.wiki/view/Video_extras",
+  "https://www.filebot.net/naming.html",
+]
+
+[owner]
+uid = 1000
+gid = 1000
+dir_mode = "0755"
+file_mode = "0644"
+
+[[sections]]
+path = "/home/htpc/Videos/Movies"
+kind = "movies"
+audience = "all"
+
+[[sections]]
+path = "/home/htpc/Videos/TV Shows"
+kind = "tv"
+audience = "all"
+
+[naming]
+movie = "{title} ({year})"
+episode = "{show}/Season {season}/{show} {season}x{episode:02} {episode_title}"
+edition = "not used"
+id_tag = "kodi"
+extras = "extras-folder"
+extras_unknown = "Extras"
+specials = "Season 0"
+multi_episode = "{season}x{first:02}-{season}x{last:02}"
+
+[onboarding]
+must_ask = ["where extras go: a flat movie folder has none, so either make a folder for films with extras (as Aliens has) or skip extras"]
+notes = "Kodi needs movie folders for extras and stacking. .nfo, -poster.jpg, -fanart.jpg, tvshow.nfo, season-all-poster.jpg are artwork/metadata, not media."
+
+[[expect]]
+disc = "PRINCESS_BRIDE_CE"
+kind = "movie"
+tmdb = 2493
+main = "/home/htpc/Videos/Movies/The Princess Bride (1987).mkv"
+match = "exact"
+note = "No extras_dir: the answer for extras is a question to the user (see must_ask)."
+
+[[expect]]
+disc = "Mad Men Season 2"
+kind = "tv"
+tmdb = 1104
+tvdb = 80337
+season = 2
+episode = 1
+main = "/home/htpc/Videos/TV Shows/Mad Men/Season 2/Mad Men 2x01 For Those Who Think Young.mkv"
+match = "exact"

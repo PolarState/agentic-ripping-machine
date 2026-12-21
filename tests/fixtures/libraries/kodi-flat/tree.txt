@@ -1,0 +1,22 @@
+/home/htpc/Videos/Movies/Blade Runner (1982).mkv
+/home/htpc/Videos/Movies/Blade Runner (1982).nfo
+/home/htpc/Videos/Movies/Blade Runner (1982)-poster.jpg
+/home/htpc/Videos/Movies/Blade Runner (1982)-fanart.jpg
+/home/htpc/Videos/Movies/Spirited Away (2001) {tmdb=129}.mkv
+/home/htpc/Videos/Movies/Batman Begins (2005).mp4
+/home/htpc/Videos/Movies/Batman Begins (2005).en.srt
+/home/htpc/Videos/Movies/Paddington (2014).mkv
+/home/htpc/Videos/Movies/Free_Solo_(2018).mkv
+/home/htpc/Videos/Movies/the.dark.knight.(2008).mkv
+/home/htpc/Videos/Movies/The Lord of the Rings The Fellowship of the Ring (2001)/The Lord of the Rings The Fellowship of the Ring (2001) cd1.mkv
+/home/htpc/Videos/Movies/The Lord of the Rings The Fellowship of the Ring (2001)/The Lord of the Rings The Fellowship of the Ring (2001) cd2.mkv
+/home/htpc/Videos/Movies/Aliens (1986)/Aliens (1986).mkv
+/home/htpc/Videos/Movies/Aliens (1986)/Extras/Superior Firepower.mkv
+/home/htpc/Videos/TV Shows/Mad Men/tvshow.nfo
+/home/htpc/Videos/TV Shows/Mad Men/Season 1/Mad Men 1x01 Smoke Gets in Your Eyes.mkv
+/home/htpc/Videos/TV Shows/Mad Men/Season 1/Mad Men 1x01 Smoke Gets in Your Eyes.nfo
+/home/htpc/Videos/TV Shows/Mad Men/Season 1/Mad Men 1x02 Ladies Room.mkv
+/home/htpc/Videos/TV Shows/Band of Brothers/Season 1/Band of Brothers 1x01 Currahee.mkv
+/home/htpc/Videos/TV Shows/Band of Brothers/Season 1/Band of Brothers 1x02 Day of Days.mkv
+/home/htpc/Videos/TV Shows/Planet Earth/Season 1/Planet Earth 1x01 From Pole to Pole.mkv
+/home/htpc/Videos/TV Shows/Planet Earth/season-all-poster.jpg

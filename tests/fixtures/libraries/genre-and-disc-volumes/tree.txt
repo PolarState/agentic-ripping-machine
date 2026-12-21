@@ -1,0 +1,20 @@
+/srv/plex/Movies/Action/Aliens (1986)/Aliens (1986).mkv
+/srv/plex/Movies/Action/Batman Begins (2005)/Batman Begins (2005).mkv
+/srv/plex/Movies/Sci-Fi/Blade Runner (1982)/Blade Runner (1982).mkv
+/srv/plex/Movies/Sci-Fi/Blade Runner (1982) {edition-Final Cut}/Blade Runner (1982) {edition-Final Cut}.mkv
+/srv/plex/Movies/Animation/Spirited Away (2001)/Spirited Away (2001).mkv
+/srv/plex/Movies/Animation/My Neighbor Totoro (1988)/My Neighbor Totoro (1988).mkv
+/srv/plex/Movies/Family/Paddington (2014)/Paddington (2014).mkv
+/srv/plex/Movies/Documentary/Free Solo (2018)/Free Solo (2018).mkv
+/srv/plex/Movies/Comedy/Amelie (2001)/Amelie (2001).mkv
+/srv/plex/Movies/Unsorted/Some Movie Rip/title_t00.mkv
+/srv/plex/TV/Drama/Mad Men (2007)/Season 01/Mad Men (2007) - s01e01 - Smoke Gets in Your Eyes.mkv
+/srv/plex/TV/Drama/Mad Men (2007)/Season 01/Mad Men (2007) - s01e02 - Ladies Room.mkv
+/srv/plex/TV/Documentary/Planet Earth (2006)/Season 01/Planet Earth (2006) - s01e01 - From Pole to Pole.mkv
+/srv/plex/Disc Sets/Looney Tunes Golden Collection/Volume 1/Disc 1/V1D1 - 01 - Bugs Bunny Cartoon One.mkv
+/srv/plex/Disc Sets/Looney Tunes Golden Collection/Volume 1/Disc 1/V1D1 - 02 - Bugs Bunny Cartoon Two.mkv
+/srv/plex/Disc Sets/Looney Tunes Golden Collection/Volume 1/Disc 2/V1D2 - 01 - Daffy Duck Cartoon One.mkv
+/srv/plex/Disc Sets/Looney Tunes Golden Collection/Volume 2/Disc 1/V2D1 - 01 - Porky Pig Cartoon One.mkv
+/srv/plex/Disc Sets/Band of Brothers/Disc 1/Band of Brothers - Disc 1 - Part 1.mkv
+/srv/plex/Disc Sets/Band of Brothers/Disc 1/Band of Brothers - Disc 1 - Part 2.mkv
+/srv/plex/Disc Sets/Band of Brothers/Disc 6/Bonus - We Stand Alone Together.mkv

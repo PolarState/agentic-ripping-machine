@@ -1,0 +1,52 @@
+{
+  "about": "dr-3o6: a kids' classical-music video TMDb does not list. identify: an answer in the new `unlisted` shape, written for this test from the issue's facts (title, year, people, part names, lengths, kids or not); its evidence and search lines are illustrative, not the agent's words (its 2026-12-20 identification, held not_identified, named the same title from the on-screen credits and the case cover). rip: disc-ripper rip of the image on 2026-12-20 (titles 1 and 2 play the same VOBs: same streams, MKVs 226 bytes apart; title 5 has the same picture with other audio).",
+  "identify": {
+    "kind": "movie",
+    "title": "Let's Have a Playdate with Brahms",
+    "year": 2007,
+    "confidence": 0.9,
+    "evidence": [
+      "title 1 0:20: title card 'Let's Have a Playdate with Brahms' over 'Let Your Music Shine! with Lisa & Linda'",
+      "title 1 20:40-21:15: end credits 'Lisa & Linda', '(c) 2007'"
+    ],
+    "unlisted": {
+      "searched": [
+        "tmdb_search 'Let's Have a Playdate with Brahms' (movie): no results",
+        "tmdb_search 'Playdate with Brahms' (movie, tv): no results",
+        "tmdb_search 'Let Your Music Shine' (movie, tv): no results",
+        "disc_titles thediscdb: match false"
+      ],
+      "rejected": [],
+      "kids": true,
+      "kids_evidence": "two hosts sing and talk to puppets for toddlers; the series is sold as classical music for children"
+    },
+    "notes": "titles 1 and 2 are the same 21-minute program; title 5 the same picture with other audio",
+    "capture": "PD_BRAHMS-20261220-1710"
+  },
+  "rip": {
+    "capture": "PD_BRAHMS-20261220-1710",
+    "files": [
+      {
+        "title": 1,
+        "file": "/staging/PD_BRAHMS-20261220-1710/A1_t00.mkv",
+        "length_s": 1277,
+        "bytes": 1229623451,
+        "chapters": 5
+      },
+      {
+        "title": 2,
+        "file": "/staging/PD_BRAHMS-20261220-1710/A2_t01.mkv",
+        "length_s": 1278,
+        "bytes": 1229623225,
+        "chapters": 1
+      },
+      {
+        "title": 5,
+        "file": "/staging/PD_BRAHMS-20261220-1710/B3_t02.mkv",
+        "length_s": 1278,
+        "bytes": 1226326796,
+        "chapters": 1
+      }
+    ]
+  }
+}

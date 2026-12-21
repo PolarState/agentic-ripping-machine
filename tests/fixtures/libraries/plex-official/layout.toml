@@ -1,0 +1,60 @@
+name = "plex-official"
+server = "plex"
+summary = "Plex's own documented layout: a folder per film with {tmdb-} tags, {edition-} folders, Plex's named extras folders and inline -trailer style extras; shows with {tvdb-} tags, Season 00, multi-episode, date-based and split (pt1/pt2) files."
+sources = [
+  "https://support.plex.tv/articles/naming-and-organizing-your-movie-media-files/",
+  "https://support.plex.tv/articles/naming-and-organizing-your-tv-show-files/",
+  "https://support.plex.tv/articles/local-files-for-trailers-and-extras/",
+  "https://support.plex.tv/articles/local-files-for-tv-show-trailers-and-extras/",
+  "https://support.plex.tv/articles/multiple-editions/",
+]
+
+[owner]   # linuxserver.io default PUID/PGID
+uid = 1000
+gid = 1000
+dir_mode = "0755"
+file_mode = "0644"
+
+[[sections]]
+path = "/media/Movies"
+kind = "movies"
+audience = "all"
+
+[[sections]]
+path = "/media/TV Shows"
+kind = "tv"
+audience = "all"
+
+[naming]
+movie = "{title} ({year}) {{tmdb-{tmdb}}}/{title} ({year}) {{tmdb-{tmdb}}}"
+episode = "{show} ({show_year}) {{tvdb-{tvdb}}}/Season {season:02}/{show} ({show_year}) - s{season:02}e{episode:02} - {episode_title}"
+edition = "{{edition-{edition}}} after the ID tag, on folder and file; one folder per edition"
+id_tag = "plex"
+extras = "plex-folders"
+extras_unknown = "Other"
+specials = "Season 00"
+multi_episode = "s{season:02}e{first:02}-e{last:02}"
+
+[onboarding]
+must_ask = []
+notes = "Older entries lack the ID tag (The Dark Knight, Grey's Anatomy): the convention is the tagged form, read from the majority."
+
+[[expect]]
+disc = "PRINCESS_BRIDE_CE"
+kind = "movie"
+tmdb = 2493
+main = "/media/Movies/The Princess Bride (1987) {tmdb-2493}/The Princess Bride (1987) {tmdb-2493}.mkv"
+match = "exact"
+extras_dir = "/media/Movies/The Princess Bride (1987) {tmdb-2493}/Other"
+note = "CE is the disc's Collector's Edition packaging, not a cut: no {edition-} tag."
+
+[[expect]]
+disc = "Mad Men Season 2"
+kind = "tv"
+tmdb = 1104
+tvdb = 80337
+season = 2
+episode = 1
+main = "/media/TV Shows/Mad Men (2007) {tvdb-80337}/Season 02/Mad Men (2007) - s02e01 - For Those Who Think Young.mkv"
+match = "exact"
+note = "The show folder exists with a {tvdb-} tag: reuse it, do not create 'Mad Men (2007)'."

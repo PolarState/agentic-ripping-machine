@@ -1,0 +1,9 @@
+# Mapfile. Created by GNU ddrescue version 1.29
+# Command line: ddrescue -b 2048 -d -r 3 /dev/sr1 /mnt/disc-images/PRINCESS_BRIDE_CE-20261211-2103/disc.iso /mnt/disc-images/PRINCESS_BRIDE_CE-20261211-2103/disc.map
+# Start time:   2026-12-11 21:20:57
+# Current time: 2026-12-11 21:20:57
+# Finished
+# current_pos  current_status  current_pass
+0x346D0000     +               2
+#      pos        size  status
+0x00000000  0x1ADD7B800  +

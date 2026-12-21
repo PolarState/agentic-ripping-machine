@@ -1,0 +1,20 @@
+/home/arm/media/completed/movies/Blade Runner (1982)/Blade Runner (1982).mkv
+/home/arm/media/completed/movies/Blade Runner (1982)/extras/BLADE_RUNNER_t01.mkv
+/home/arm/media/completed/movies/Blade Runner (1982)/extras/BLADE_RUNNER_t02.mkv
+/home/arm/media/completed/movies/Spirited Away (2001)/Spirited Away (2001).mkv
+/home/arm/media/completed/movies/Paddington (2014)/Paddington (2014).mkv
+/home/arm/media/completed/movies/Paddington (2014)/extras/PADDINGTON_t05.mkv
+/home/arm/media/completed/movies/Batman Begins/Batman Begins.mkv
+/home/arm/media/completed/tv/Mad Men (2007)/Mad Men Season 1_t00.mkv
+/home/arm/media/completed/tv/Mad Men (2007)/Mad Men Season 1_t01.mkv
+/home/arm/media/completed/tv/Mad Men (2007)/Mad Men Season 1_t02.mkv
+/home/arm/media/completed/tv/Mad Men (2007)/Mad Men Season 1_t03.mkv
+/home/arm/media/completed/tv/Planet Earth (2006)/title_t00.mkv
+/home/arm/media/completed/tv/Planet Earth (2006)/title_t01.mkv
+/home/arm/media/completed/unidentified/SONY_DVD_1701234567/title_t00.mkv
+/home/arm/media/completed/unidentified/SONY_DVD_1701234567/title_t01.mkv
+/home/arm/media/completed/unidentified/data-disc/data-disc.iso
+/home/arm/media/raw/
+/home/arm/media/transcode/
+/home/arm/logs/BLADE_RUNNER.log
+/home/arm/db/arm.db

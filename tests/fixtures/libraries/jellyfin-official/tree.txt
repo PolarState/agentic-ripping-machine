@@ -1,0 +1,27 @@
+/media/Movies/Blade Runner (1982) [tmdbid-78]/Blade Runner (1982) [tmdbid-78] - Theatrical.mkv
+/media/Movies/Blade Runner (1982) [tmdbid-78]/Blade Runner (1982) [tmdbid-78] - Final Cut.mkv
+/media/Movies/Blade Runner (1982) [tmdbid-78]/featurettes/Dangerous Days.mkv
+/media/Movies/Blade Runner (1982) [tmdbid-78]/trailers/Theatrical Trailer.mkv
+/media/Movies/Spirited Away (2001) [tmdbid-129]/Spirited Away (2001) [tmdbid-129].mkv
+/media/Movies/Spirited Away (2001) [tmdbid-129]/Spirited Away (2001) [tmdbid-129].en.srt
+/media/Movies/Spirited Away (2001) [tmdbid-129]/Spirited Away (2001) [tmdbid-129].nfo
+/media/Movies/Spirited Away (2001) [tmdbid-129]/cover.jpg
+/media/Movies/Spirited Away (2001) [tmdbid-129]/behind the scenes/The Art of Spirited Away.mkv
+/media/Movies/Spirited Away (2001) [tmdbid-129]/extras/Storyboards.mkv
+/media/Movies/Paddington (2014) [tmdbid-116149]/Paddington (2014) [tmdbid-116149].mkv
+/media/Movies/Paddington (2014) [tmdbid-116149]/Teaser.trailer.mkv
+/media/Movies/Paddington (2014) [tmdbid-116149]/Making Paddington-behindthescenes.mkv
+/media/Movies/Free Solo (2018) [tmdbid-515042]/Free Solo (2018) [tmdbid-515042] - 2160p.mkv
+/media/Movies/Free Solo (2018) [tmdbid-515042]/Free Solo (2018) [tmdbid-515042] - 1080p.mkv
+/media/Movies/The Dark Knight (2008)/The Dark Knight (2008)-cd1.mkv
+/media/Movies/The Dark Knight (2008)/The Dark Knight (2008)-cd2.mkv
+/media/Shows/Mad Men (2007) [tvdbid-80337]/Season 01/Mad Men (2007) S01E01 Smoke Gets in Your Eyes.mkv
+/media/Shows/Mad Men (2007) [tvdbid-80337]/Season 01/Mad Men (2007) S01E02 Ladies Room.mkv
+/media/Shows/Mad Men (2007) [tvdbid-80337]/Season 01/Mad Men (2007) S01E02 Ladies Room.en.srt
+/media/Shows/Bluey (2018) [tvdbid-353546]/Season 00/Bluey (2018) S00E01.mkv
+/media/Shows/Bluey (2018) [tvdbid-353546]/Season 01/Bluey (2018) S01E01-E02.mkv
+/media/Shows/Bluey (2018) [tvdbid-353546]/Season 01/Bluey (2018) S01E03.mkv
+/media/Shows/Bluey (2018) [tvdbid-353546]/interviews/Interview with the Creator.mkv
+/media/Shows/Bluey (2018) [tvdbid-353546]/theme-music/Theme.mp3
+/media/Shows/Planet Earth (2006) [tvdbid-79257]/Season 01/Planet Earth (2006) S01E01 From Pole to Pole.mkv
+/media/Shows/Planet Earth (2006) [tvdbid-79257]/Season 01/backdrops/Intro.mkv
