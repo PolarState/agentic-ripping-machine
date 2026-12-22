@@ -23,7 +23,7 @@ use anyhow::{Context, anyhow, bail};
 use regex::Regex;
 use serde_json::{Value, json};
 
-use crate::{capture, config, makemkv, ops, salvage, util};
+use crate::{capture, config, dvdcells, makemkv, ops, salvage, util};
 
 /// Titles shorter than this are not ripped (`rip.min_title_s`).
 pub fn min_title_s() -> u64 {
@@ -106,14 +106,14 @@ fn output_file(dir: &Path, index: u32, name: Option<&str>) -> Option<PathBuf> {
 /// Whether an earlier rip.json is a complete rip that can be used again: MakeMKV exited 0, reported no
 /// failures, saved at least one file, and every file it listed is still there with the same size and was matched
 /// to its title by the rip's own numbering (`rip_index`; rips from before dr-8ug matched by disc_titles' index,
-/// which can name the wrong file, and are ripped again).
+/// which can name the wrong file, and are ripped again) or was ripped by ffmpeg (`ripped_by`, see `ffmpeg_title`).
 pub fn complete(res: &Value) -> bool {
     let files = res["files"].as_array().map(Vec::as_slice).unwrap_or_default();
     res["exit"].as_i64() == Some(0)
         && res["failed"].as_array().is_none_or(Vec::is_empty)
         && !files.is_empty()
         && files.iter().all(|f| {
-            if f["rip_index"].as_u64().is_none() {
+            if f["rip_index"].as_u64().is_none() && f["ripped_by"] != "ffmpeg" {
                 return false;
             }
             let len = f["file"].as_str().and_then(|p| fs::metadata(p).ok()).map(|m| m.len());
@@ -192,8 +192,13 @@ fn human_bytes(s: &str) -> Option<u64> {
     Some((n * unit as f64) as u64)
 }
 
+/// DVD-Video's highest mux rate, 10.08 Mbit/s, in bytes: what a title MakeMKV gave no size for can take at most.
+const DVD_MAX_BYTES_PER_S: u64 = 1_260_000;
+
 /// The bytes ripping `titles` of `src` writes: the decrypted files' sizes when `src` is a Blu-ray's titles/,
-/// else MakeMKV's exact `bytes` (or its `size`) for every title long enough to be ripped.
+/// else MakeMKV's exact `bytes` (or its `size`) for every title long enough to be ripped, and for a title ripped
+/// by ffmpeg (no MakeMKV size) twice its length at DVD's highest rate: the file, and the decrypted cells the
+/// cell reader may write first (see `ffmpeg_title`).
 pub fn estimate(src: &Path, titles: &[Value]) -> u64 {
     let copy = src.file_name().is_some_and(|n| n == "titles");
     titles
@@ -202,6 +207,8 @@ pub fn estimate(src: &Path, titles: &[Value]) -> u64 {
         .map(|t| {
             if copy {
                 ripped_file(src, t).and_then(|f| f.metadata().ok()).map_or(0, |m| m.len())
+            } else if t["ripped_by"] == "ffmpeg" {
+                2 * length_s(t) * DVD_MAX_BYTES_PER_S
             } else {
                 t["bytes"].as_u64().or_else(|| t["size"].as_str().and_then(human_bytes)).unwrap_or(0)
             }
@@ -348,6 +355,16 @@ pub fn rip_titles(capture: &str, src: &Path, titles: &[Value], out: &Path) -> an
         saved = saved_files(&text);
         failed = failures(&text).into_iter().map(Value::String).collect();
     }
+    let mut failed = failed;
+    let mut ffmpeg_files = Vec::new();
+    if !src.is_dir() {
+        for t in titles.iter().filter(|t| t["ripped_by"] == "ffmpeg" && length_s(t) >= min_title_s()) {
+            match ffmpeg_title(capture, t, out) {
+                Ok(f) => ffmpeg_files.push(f),
+                Err(e) => failed.push(json!(format!("{e:#}"))),
+            }
+        }
+    }
     let files: Vec<Value> = titles
         .iter()
         .zip(&entries)
@@ -358,12 +375,128 @@ pub fn rip_titles(capture: &str, src: &Path, titles: &[Value], out: &Path) -> an
             Some(json!({"title": t["dvd_title"], "makemkv_index": t["makemkv_index"], "rip_index": index, "file": f.to_string_lossy(),
                         "length_s": length_s(t), "bytes": bytes, "chapters": t.get("chapters").cloned().unwrap_or(Value::Null)}))
         })
+        .chain(ffmpeg_files)
         .collect();
     let res = json!({"capture": capture, "out": out.to_string_lossy(), "exit": code, "seconds": t0.elapsed().as_secs(),
                      "files": files, "failed": failed.into_iter().take(20).collect::<Vec<_>>(), "titles": titles,
                      "saved_msgs": saved.len()});
     capture::write_json(&out.join("rip.json"), &res)?;
     Ok(res)
+}
+
+/// The longest an ffmpeg rip of one DVD title may take (a 2-hour film remuxes in minutes).
+const FFMPEG_RIP_S: u64 = 3 * 3600;
+
+/// Seconds as h:mm:ss.
+fn clock(s: u64) -> String {
+    format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
+}
+
+/// How much shorter than the IFO's length an ffmpeg rip may come out and still be the whole title: 2%, 10 s at least.
+fn short_by(ifo_s: u64, got_s: f64) -> Option<f64> {
+    let missing = ifo_s as f64 - got_s;
+    (missing > (0.02 * ifo_s as f64).max(10.0)).then_some(missing)
+}
+
+/// How far one ffmpeg remux got.
+struct Remux {
+    got: f64,
+    chapters: usize,
+    exit: i32,
+    last: String,
+}
+
+/// Remux DVD title `n` from `src` (the image, or the cell reader's folder) into `f` with ffmpeg's dvdvideo
+/// demuxer: every stream, copied. A file that does not reach `want` seconds (see `short_by`) is deleted.
+fn remux(src: &crate::media::Source, env: &[(String, String)], f: &Path, want: u64) -> anyhow::Result<Remux> {
+    let mut c = Command::new("ffmpeg");
+    c.args(["-nostdin", "-hide_banner", "-v", "error"]).args(src.input_args(None)).args(["-map", "0", "-c", "copy", "-y"]).arg(f);
+    for (k, v) in env {
+        c.env(k, v);
+    }
+    let o = util::run(&mut c, Some(Duration::from_secs(FFMPEG_RIP_S)))?;
+    let err = util::lossy(&o.stderr);
+    let last = err.trim().lines().rfind(|l| !l.contains("Non-monotonic DTS")).unwrap_or("").chars().take(200).collect::<String>();
+    let probe = if f.is_file() { crate::media::probe(&[f.display().to_string()], &[], 120).ok() } else { None };
+    let got = probe.as_ref().and_then(|j| j.pointer("/format/duration")).and_then(crate::media::num).unwrap_or(0.0);
+    let chapters = probe.as_ref().and_then(|j| j["chapters"].as_array()).map_or(0, Vec::len);
+    if short_by(want, got).is_some() {
+        fs::remove_file(f).ok();
+    }
+    Ok(Remux { got, chapters, exit: o.status.code().unwrap_or(-1), last })
+}
+
+/// What the cell reader's `misplaced` list says, for a rip's `failed`: where the image holds other sectors' data.
+fn misplaced_text(n: u64, misplaced: &[Value]) -> Option<String> {
+    let t = |v: &Value| v.as_f64().map_or("?".to_string(), |s| clock(s as u64));
+    let parts: Vec<String> = misplaced
+        .iter()
+        .map(|m| {
+            format!(
+                "disc sectors {}-{} (title time {}-{}, {} NAV packs with another sector's address)",
+                m["disc_first"], m["disc_last"], t(&m["from_s"]), t(&m["to_s"]), m["nav_packs"]
+            )
+        })
+        .collect();
+    (!parts.is_empty()).then(|| {
+        format!(
+            "the image of DVD title {n} holds data from the wrong sectors at {}: the drive returned other sectors' data there; read those sectors from the disc again",
+            parts.join(", ")
+        )
+    })
+}
+
+/// Rip DVD title `t` (a disc_titles entry with `ripped_by: "ffmpeg"`, one MakeMKV skipped) with ffmpeg's dvdvideo
+/// demuxer into `out` as `ffmpeg_title_NN.mkv`: every video, audio and subtitle stream with its language, and the
+/// chapters, copied (`chapters` counts the file's: lsdvd's title table gives none). Its length is checked against
+/// the IFO's. ffmpeg reads the image first; when that stops short (libdvdnav lost or refused: MI2 stops at 1:11:29
+/// of 2:03:25, THOMAS_CROWN_AFFAIR_PANSCAN's first play jumps to a decoy title set whose IFO is invalid) the title
+/// is read by its cells outside navigation (`dvdcells`) into a scratch VIDEO_TS folder under `out`, which ffmpeg
+/// then rips the same way (`ffmpeg_source: "cells"`); the folder is deleted after. The cell reader also checks
+/// every NAV pack's own address: where the image holds other sectors' data (both discs, captured on one drive)
+/// the title is not filed, and the error names the disc sectors to read again. The rip.json entry has
+/// `ripped_by: "ffmpeg"` and no `rip_index`. A rip that stops short is deleted and the error says how far it got.
+fn ffmpeg_title(capture: &str, t: &Value, out: &Path) -> anyhow::Result<Value> {
+    let n = t["dvd_title"].as_u64().ok_or_else(|| anyhow!("ffmpeg rip: a title without a DVD title number"))?;
+    let want = length_s(t);
+    let disc = ops::DiscSource::new(capture)?;
+    let f = out.join(format!("ffmpeg_title_{n:02}.mkv"));
+    let direct = remux(&disc.title(n as i64)?, &disc.env, &f, want)?;
+    let why = t["makemkv_skipped"].as_str().unwrap_or("not listed");
+    let short = |r: &Remux, how: &str| {
+        format!("{how} only to {} of {} ({} missing; exit {}): {}", clock(r.got as u64), clock(want), clock((want as f64 - r.got).max(0.0) as u64), r.exit, r.last)
+    };
+    let (res, source, cells) = if short_by(want, direct.got).is_none() {
+        (direct, "image", None)
+    } else {
+        let scratch = out.join(format!(".cells_title_{n:02}"));
+        fs::remove_dir_all(&scratch).ok();
+        let read = dvdcells::extract_in_child(&disc.image, n as u32, &scratch, &disc.env).and_then(|rep| {
+            let r = remux(&crate::media::Source::Dvd { iso: scratch.clone(), title: n as u32 }, &[], &f, want)?;
+            Ok((rep, r))
+        });
+        fs::remove_dir_all(&scratch).ok();
+        let first = short(&direct, &format!("ffmpeg read DVD title {n} (MakeMKV skipped it: {why}) from the image"));
+        let (rep, r) = match read {
+            Ok(x) => x,
+            Err(e) => bail!("{first}; read by its cells: {e:#}"),
+        };
+        let damage = misplaced_text(n, rep["misplaced"].as_array().map_or(&[], Vec::as_slice));
+        if short_by(want, r.got).is_some() || damage.is_some() {
+            fs::remove_file(&f).ok();
+            let cells = if short_by(want, r.got).is_some() { short(&r, "read by its cells, ffmpeg got") } else { format!("read by its cells, ffmpeg got all {}", clock(r.got as u64)) };
+            bail!("{first}; {cells}{}", damage.map(|d| format!("; {d}")).unwrap_or_default());
+        }
+        (r, "cells", Some(rep))
+    };
+    let bytes = f.metadata()?.len();
+    let mut entry = json!({"title": n, "makemkv_index": null, "ripped_by": "ffmpeg", "file": f.to_string_lossy(), "length_s": want,
+                           "ffmpeg_length_s": crate::media::round(res.got, 1), "bytes": bytes, "chapters": res.chapters,
+                           "ffmpeg_source": source});
+    if let Some(rep) = cells {
+        entry["cells"] = json!({"vts": rep["vts"], "cells": rep["cells"], "sectors": rep["sectors"], "nav_packs": rep["nav_packs"]});
+    }
+    Ok(entry)
 }
 
 /// `rip CAPTURE [OUT]`: prints rip.json without the title list.
@@ -529,18 +662,40 @@ MSG:5011,0,0,"Operation successfully completed","Operation successfully complete
         }
         // Blu-ray titles match by playlist; two disc titles claiming one rip title get neither.
         let rip = vec![makemkv::Title { makemkv_index: 0, dvd_title: None, length_s: 3000, chapters: None, size: None,
-                                        bytes: None, playlist: Some("00800.mpls".into()), makemkv_file: Some("x_t00.mkv".into()) }];
+                                        bytes: None, playlist: Some("00800.mpls".into()), makemkv_file: Some("x_t00.mkv".into()), angle: None }];
         let one = json!({"length_s": 3000, "playlist": "00800.mpls", "dvd_title": null});
         assert_eq!(rip_entries(&[one.clone()], &rip), vec![Some((0, Some("x_t00.mkv".into())))]);
         assert_eq!(rip_entries(&[one.clone(), one.clone()], &rip), vec![None, None]);
         // A DVD's angles (CHARLOTTE_DISC1_4X3: title 1 three times, 2:19:24 each) pair up in order.
         let angle = |i: u32| makemkv::Title { makemkv_index: i, dvd_title: Some(1), length_s: 8364, chapters: None, size: None,
-                                              bytes: None, playlist: None, makemkv_file: Some(format!("C1_t{i:02}.mkv")) };
+                                              bytes: None, playlist: None, makemkv_file: Some(format!("C1_t{i:02}.mkv")), angle: Some(i + 1) };
         let rip: Vec<_> = (0..3).map(angle).collect();
         let t = json!({"length_s": 8364, "dvd_title": 1});
         let e = rip_entries(&[t.clone(), t.clone(), t.clone()], &rip);
         assert_eq!(e.iter().map(|x| x.as_ref().map(|(i, _)| *i)).collect::<Vec<_>>(), [Some(0), Some(1), Some(2)]);
         assert_eq!(rip_entries(&[t.clone(), t], &rip), vec![None, None], "two of three: which is unknown");
+    }
+
+    /// dr-7gc: a title MakeMKV skipped is ripped by ffmpeg; its file counts toward a complete rip without a
+    /// rip_index, its size is estimated from its length, and a rip short of the IFO's length is not the title.
+    #[test]
+    fn ffmpeg_titles() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("ffmpeg_title_01.mkv");
+        fs::write(&f, b"0123").unwrap();
+        let r = json!({"exit": 0, "failed": [], "files": [{"file": f.to_string_lossy(), "bytes": 4, "ripped_by": "ffmpeg", "title": 1}]});
+        assert!(complete(&r));
+        let t = json!({"dvd_title": 1, "length_s": 7405, "makemkv_index": null, "size": null, "ripped_by": "ffmpeg"});
+        assert_eq!(estimate(&d.path().join("disc.iso"), &[t]), 2 * 7405 * DVD_MAX_BYTES_PER_S, "file and decrypted cells");
+        assert_eq!(short_by(7405, 4289.2).map(|m| m.round()), Some(3116.0), "MI2: ffmpeg stopped at 71:29");
+        assert_eq!(short_by(7405, 7404.5), None);
+        assert_eq!(short_by(300, 292.0), None, "10 s at least");
+        assert!(short_by(7405, 0.0).is_some(), "nothing written");
+        assert_eq!(clock(4289), "1:11:29");
+        // A rip folder with only ffmpeg's file: rip_entries finds no MakeMKV title for it.
+        let rip = makemkv::titles(include_str!("../tests/fixtures/mi2_makemkv_info.txt"));
+        let t = json!({"dvd_title": 1, "length_s": 7405, "makemkv_index": null, "ripped_by": "ffmpeg"});
+        assert_eq!(rip_entries(&[t], &rip), vec![None]);
     }
 
     #[test]

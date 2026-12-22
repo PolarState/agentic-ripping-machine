@@ -123,6 +123,9 @@ eject = true
 resume = true                   # a disc inserted again (either drive) continues the earlier capture of it
                                 # that left sectors unread (same label, UUID, size): its ddrescue map goes on
                                 # where it stopped, summary.json gets another run, then it is processed again
+nav_check = true                # DVD: after the capture, compare every NAV pack's own address with where it lies;
+                                # what holds other sectors' data is read again, up to repair_rounds times. While
+                                # any is left the capture is not verified: not processed, not ejected
 
 [rip]
 min_title_s = 120               # shorter titles are not ripped

@@ -48,6 +48,7 @@ docs/library-layout.md.
 | `capture.min_free_gb_dvd`, `capture.min_free_gb_bluray` | 20, 150 | capture.rs | Smaller disks; Blu-ray needs disc.iso + unpacked files + titles, about 3x the disc (a BD-50: about 150 GB); see below |
 | `capture.eject` | true | always ejects | Slot-loading drives, or keep the disc in for a re-read |
 | `capture.resume` | true | every insert starts a new capture | Always start a new image folder, even for a disc whose earlier capture left sectors unread |
+| `capture.nav_check` | true | no check | A disc whose own NAV pack addresses are wrong (none seen in 10) could never be verified |
 | `thediscdb.enabled` | true | always used when the index exists | Opt out of the TheDiscDB lookup |
 | `thediscdb.update_hours` | 24 | nothing schedules `discdb update` in the Rust version | Keep the catalogue fresh without a cron job |
 | `paths.prompts` | built in | env `DR_PROMPTS` | Custom prompts |
@@ -187,6 +188,37 @@ and lsdvd its full length. Parts shorter than `rip.min_title_s` are dropped. rip
 each title. A CSS-scrambled image is refused (ffmpeg cannot descramble). A salvaged rip is never reused: after the
 capture is resumed the rip runs again. On that disc: 4266 s of title 1's 7068 s in 2.54 GB, in 4-8 s (by hand
 with dd + ffmpeg: 4265 s).
+
+## DVD images holding the wrong sectors (dr-06o, 2026-12-22)
+
+A drive can return other sectors' data without an error; ddrescue then counts them as read. After a DVD capture
+every NAV pack's own address is compared with where it lies (src/navcheck.rs, 7-14 s per image). Everything from
+the last NAV pack in place to the next one in place around a misplaced one is marked untried (`?`) in disc.map and
+read again with ddrescue, one ECC block at a time (`-c 16 -r <capture.retries>`), until nothing is misplaced, a
+round leaves as much as before, or `capture.repair_rounds` is reached. summary.json gets `nav_check` in the run (NAV
+packs, `misplaced` sector stretches, `rounds`) and `verified`. While any is left:
+
+- `verified` is false, `unverified` the reason (also first in `last.errors`), and the stretches stay marked unread,
+  so `last.unread_bytes` counts them; `capture` exits 1, `watch` notifies `capture_failed` and does not eject or
+  process, and `process` refuses the capture.
+- The disc inserted again, best in another drive, continues that capture (`capture.resume`) and reads only them.
+
+`disc-ripper finish FOLDER` checks an image made before this existed (and marks its map); with `--device DEV` it
+re-reads from that drive, after checking that it holds the same disc. `disc-ripper nav-check IMAGE` only reports.
+Not seen: damage between two NAV packs (about 170 sectors) and in files without them (IFO, BUP).
+
+## DVD titles MakeMKV skips (dr-7gc, dr-jua, 2026-12-22)
+
+A DVD title MakeMKV skips ("navigation error", message 3015, or a feature-length title it does not list) is
+ripped with ffmpeg's dvdvideo demuxer as `ffmpeg_title_NN.mkv` and checked against the IFO's length (2%, 10 s at
+least). When ffmpeg stops short on the image, the title is read by its cells outside DVD navigation
+(src/dvdcells.rs, `disc-ripper dvd-cells ISO TITLE DIR`): the IFOs give the title VOBs' place and the cells,
+libdvdcss descrambles them into a scratch VIDEO_TS folder in the rip folder (VIDEO_TS.IFO's first-play program
+jumping straight to the title, so a copy-protected disc's decoy title sets are never opened), and ffmpeg rips that
+folder the same way; the folder is deleted after. On normal DVDs the two give byte-identical streams. The space
+check counts such a title twice at DVD's top rate (the file and the folder). The cell reader checks every NAV
+pack's own address: where the image holds other sectors' data, the title is not filed and rip.json's `failed`
+names the disc sectors to read again and the title time they cover.
 
 ## Staging on the image disk (dr-dl8, 2026-12-20)
 

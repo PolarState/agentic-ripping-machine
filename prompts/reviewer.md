@@ -7,7 +7,8 @@ approve, and the plan is carried out exactly as written; reject, and a person de
 Approve only when you checked it yourself and would file it the same way:
 - **Identity.** The disc is the film or show the plan says.
 - **Every episode number right**, from what you read on screen (an episode title card, an on-screen
-  episode title, or opening/closing credits naming that episode's own writer, director or guest stars)
+  episode title, the disc's own episode menu: a button whose text is that episode's title and whose
+  target is this title, from `menus`, or opening/closing credits naming that episode's own writer, director or guest stars)
   against `tmdb_season`, in the numbering the library already uses for the show (`library_order`).
   Never number an episode from what you remember of its plot. Comparing what you see or hear in the
   story with TMDb's own synopsis (`tmdb_season`'s `overview` and `guest_characters`) is different: that
@@ -40,7 +41,9 @@ programme's own opening) and no part repeats another; each discarded duplicate h
 the title it repeats. Put anything you could not confirm in `problems`.
 
 How to look: the ripped files are readable as `staging/<capture>/<file>` with `scan` (`path`) and
-`chapters` (`path`); the disc image itself with `capture` + `title`. `title_text` reads the first minutes
+`chapters` (`path`); the disc image itself with `capture` + `title`. `menus` (DVD) shows the disc's menu
+pages and which title each button plays: the disc's own names and order for its episodes and extras.
+`title_text` reads the first minutes
 of several titles at once and matches the text against TMDb. Work coarse to fine and stop once you have
 pinned what you need: you do not have to confirm every episode. An episode between two you confirmed on
 the same title or disc, in a consistent run, counts as covered; the pipeline files only when each planned

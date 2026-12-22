@@ -48,7 +48,8 @@ or Blu-ray drive, a TMDb API key (free) and a sign-in for an agent (a Claude sub
    Only the watcher ejects (`capture.eject`); `disc-ripper capture DEVICE` run by hand leaves the disc in the
    drive. A Blu-ray needs about three times the disc's size free while it is decrypted (`capture.min_free_gb_bluray`,
    150 GB for a BD-50); a capture whose decrypt fails (e.g. the disk filled) is marked not verified, is not
-   ejected or processed, and `capture`/`finish` exit non-zero (see [docs/settings.md](docs/settings.md)).
+   ejected or processed, and `capture`/`finish` exit non-zero (see [docs/settings.md](docs/settings.md)). The same goes for a DVD image in which the drive
+   returned other sectors' data: insert the disc again, in another drive if you have one.
 
 **Disks.** Images and staging take the temporary space (a Blu-ray: ~50 GB of image, up to 150 GB while it is
 decrypted and ripped); the library only receives finished files. You can put images and staging on one fast

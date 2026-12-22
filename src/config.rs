@@ -226,6 +226,9 @@ pub struct Capture {
     /// A disc inserted again (in any drive) continues the newest earlier capture of it that left sectors unread
     /// (same label, UUID and size; its ddrescue map is carried on) instead of starting a new one.
     pub resume: bool,
+    /// Check a DVD image's NAV pack addresses after the capture and re-read what holds other sectors' data
+    /// (src/navcheck.rs); while any is left the capture is not verified.
+    pub nav_check: bool,
 }
 
 /// Filing. Below `min_confidence` (identity or an episode map) a plan is held; with `review` the reviewer agent
@@ -440,6 +443,7 @@ impl Default for Capture {
             min_free_gb_bluray: 150,
             eject: true,
             resume: true,
+            nav_check: true,
         }
     }
 }

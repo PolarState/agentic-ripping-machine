@@ -411,18 +411,13 @@ fn archive(src: &Path, dest: &Path, hidden: &Path) -> Result<Vec<(String, Value)
     Ok(files)
 }
 
-/// An exclusive lock on a file (flock), released when dropped.
-struct Lock(#[allow(dead_code)] std::fs::File);
+/// The archive's exclusive hold on a capture, released when dropped.
+struct Lock(#[allow(dead_code)] util::FileLock);
 
 impl Lock {
     fn take(p: &Path) -> Result<Lock, String> {
-        use std::os::unix::io::AsRawFd;
-        let f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(p).map_err(|e| format!("{}: {e}", p.display()))?;
-        // SAFETY: flock on a file descriptor we own.
-        if unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-            return Err("being archived by another process".into());
-        }
-        Ok(Lock(f))
+        let l = util::FileLock::take(p).map_err(|e| format!("{}: {e}", p.display()))?;
+        l.map(Lock).ok_or_else(|| "being archived by another process".into())
     }
 }
 

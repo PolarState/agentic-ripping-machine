@@ -303,6 +303,9 @@ impl Queue {
     pub fn enqueue(&self, capture: &str, finish: bool) -> anyhow::Result<()> {
         let e = enqueue_in(&self.runs, capture, finish, self.next_seq())?;
         if e.is_some() {
+            // Holding `taken`, so a worker that listed the entries just before this one was written is already
+            // waiting (and hears this) instead of about to wait out its 5 s.
+            let _taken = self.taken.lock().unwrap();
             self.wake.notify_all();
         }
         Ok(())
@@ -682,6 +685,8 @@ mod tests {
         wait_until("all finished", 5, || states(runs).iter().all(|(_, s)| !s.active()));
         assert_eq!(states(runs), vec![("bad".into(), State::Failed), ("boom".into(), State::Failed), ("fine".into(), State::Held)]);
         assert_eq!(read(runs, "bad").unwrap().error.as_deref(), Some("makemkv exited 1"));
+        // The entry is written before the failure is reported.
+        wait_until("both failures reported", 5, || failed.lock().unwrap().len() == 2);
         let mut fl = failed.lock().unwrap().clone();
         fl.sort();
         assert_eq!(fl, vec!["bad: makemkv exited 1", "boom: it panicked (see the log)"]);

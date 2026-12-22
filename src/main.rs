@@ -2,7 +2,7 @@
 //!
 //!   disc-ripper watch [DEVICE ...]              capture each inserted disc, eject, queue it (default: [drives])
 //!   disc-ripper capture DEVICE [--retry-minutes N]  image the disc, eject (capture.eject); exit 1 if not verified
-//!   disc-ripper finish FOLDER [--device DEV]    Blu-ray: decrypt the image (re-read bad spots from DEV)
+//!   disc-ripper finish FOLDER [--device DEV]    Blu-ray: decrypt the image; DVD: check its NAV packs (re-read bad spots from DEV)
 //!   disc-ripper process CAPTURE [--no-apply] [--reidentify]   identify (again with --reidentify), rip, plan, review, file
 //!   disc-ripper identify CAPTURE [--label L] [--force]
 //!   disc-ripper rip CAPTURE [OUT]
@@ -11,6 +11,9 @@
 //!   disc-ripper mcp-server                      the agent's tools over MCP stdio (RIP_RUN_DIR, RIP_ROLE, RIP_CAPTURE)
 //!   disc-ripper discdb update|build|lookup HASH
 //!   disc-ripper udf list IMAGE | extract IMAGE OUT [--only PATH ...]
+//!   disc-ripper dvd-cells ISO TITLE DIR        a DVD title by its cells, decrypted, into DIR/VIDEO_TS (the rip's last resort)
+//!   disc-ripper nav-check IMAGE                 a DVD image's NAV packs that hold other sectors' data (read only)
+//!   disc-ripper menus show CAPTURE OUTDIR       a DVD's menu pages (pictures, text, button targets) into OUTDIR
 //!   disc-ripper notify test                     send a test notification to every target
 //!   disc-ripper library setup [--describe TEXT] an agent proposes the library's layout; written once confirmed
 //!   disc-ripper library setup --accept FILE     write a proposal into the settings
@@ -27,6 +30,7 @@ mod config;
 mod ddrescue;
 mod discdb;
 mod drive;
+mod dvdcells;
 mod file;
 mod hooks;
 mod identify;
@@ -34,7 +38,9 @@ mod layout;
 mod library;
 mod makemkv;
 mod mcp;
+mod menus;
 mod media;
+mod navcheck;
 mod notify;
 mod ops;
 mod pipeline;
@@ -73,6 +79,9 @@ fn main() {
         "mcp-server" => mcp::serve(),
         "discdb" => discdb::cli(rest),
         "udf" => udf::cli(rest),
+        "dvd-cells" => dvdcells::cli(rest),
+        "nav-check" => navcheck::cli(rest),
+        "menus" => menus::cli(rest),
         "notify" => notify::cli(rest),
         "library" => layout::cli(rest),
         "retention" => retention::cli(rest),

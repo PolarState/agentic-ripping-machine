@@ -43,6 +43,16 @@ How:
    (rule 5); if what you see contradicts it, trust the disc and say so. For a series, its episode
    numbers are leads for `episodes`, never confirmation: confirm on screen as below. If `match` is
    false (most discs here), carry on without it.
+   **`menus` (DVD), next.** The disc's own menus: each menu page as a picture with its buttons
+   numbered, the text read on it, and the DVD title each button plays (`buttons_by_title` gathers
+   them). Call it once, right after `disc_titles`, on every DVD; it takes seconds to half a minute.
+   It tells you which title is the film ("Play Movie"), which are episodes, which are extras and what
+   the disc calls each one, and whether the disc is a bonus disc (its main menu offers only special
+   features). Check the text against the picture: OCR can misread, and a button that is only a
+   thumbnail or a marker has its words in `text_beside`, which may belong to the next button. The
+   menu is the disc's word on what a title is; the title's own frames are still how you confirm
+   what you identify (rule 5). A disc with no menus says so; carry on without them. Blu-ray: not
+   read yet.
 2. The **label** is the best single clue (`SIMPSONS_S2_D3`, `FOREST`, `MR_WOODCOCK`), but labels are
    abbreviated, generic (`DVD_VIDEO`, `DVDVolume`, `DVD_2082_E`) or misleading. Search TMDb
    (`tmdb_search`, kind movie or tv) for what the label suggests, and check `tmdb_details` runtime
@@ -55,17 +65,34 @@ How:
    credits. Check names you read against TMDb. Before each look, decide what you expect to see and
    why it would settle the question; stop once it is settled.
 4. A disc of only extras (a "bonus" or "disc 2" of a film) is identified as that **film**, with a
-   note that it holds extras; if one extra is a documentary with its own TMDb entry, say so in notes.
+   note that it holds extras, and `extras_only: true`; if one extra is a documentary with its own
+   TMDb entry, say so in notes. `extras_only` matters when a title on it is film-length (a long
+   documentary, a play-all of its featurettes): without it that title would be filed as the film.
+   It is a bonus disc when its main menu offers only special features and no button plays the film;
+   say so in `evidence`. A film disc with extras on it is not `extras_only`.
    Every title of such a disc is filed as an extra under the name you give it in `extras`, and one
    you do not name is filed as `<label>_tNN`, which tells nobody what it is. So name them all: take
-   TheDiscDB's titles first, then `title_text` (no `id`, up to 12 titles per call, the first 60-120 s)
-   on the rest, which reads each featurette's title card; `scan` one whose opening shows none. Give
-   the name as it appears on screen; a title you could not name, leave out.
+   the menu's names first (`buttons_by_title`: the button's text, checked against the page's
+   picture; with the menu page's heading where the button alone says little, e.g. "Storyboard to
+   film comparison - Ice Palace"), TheDiscDB's titles next, then `title_text` (no `id`, up to 12
+   titles per call, the first 60-120 s) on the rest, which reads each featurette's title card; `scan`
+   one whose opening shows none. Give the name as it appears on screen; a title you could not name,
+   leave out. The same holds for the extras on a film or series disc.
+   **One title, several entries.** `disc_titles` can list a DVD title several times (`makemkv_index`
+   differs): its parts (each a featurette, plus often a play-all of them all) or its angles. The
+   menu's target says which: `pgc` and `length_s` (match the length to the entry's, within a few
+   seconds) or `angle` (the entry with that `angle` in `disc_titles`). Name each entry with its `makemkv_index`; a play-all
+   is "<name> (Play All)". A name given without `makemkv_index` goes to every entry of the title.
+   Where the menu does not let you tell which button plays which entry, do not guess: leave those
+   names out and say in `notes` what is unclear (page, button, title).
    Before you call a disc extras-only, read `disc_titles`' `warning` and `missed_by_makemkv`: the
    disc's own title table can list a feature-length title that MakeMKV could not read (a scratched
    disc). Then the disc is the film, not a bonus disc, and ARM will rip only the extras. Identify it
    as the film and start `notes` with "MAIN FEATURE UNREADABLE:" and the title number and length.
    You cannot `scan` that title (it is unreadable), so take its length from `ifo_titles`.
+   An entry with `ripped_by: "ffmpeg"` (its `makemkv_index` is null) is a title MakeMKV skipped
+   for a navigation error; the rip reads it with ffmpeg instead. Treat it as any other title: scan
+   it, map it, and call it the film when it is. Do not call it unreadable for being skipped.
 5. **Never 0.8+ from the label and lengths alone.** Before `identify`, look once at the main title
    (its opening minutes or end credits) and name what you saw: a label can name a different show
    or film than the disc holds, and lengths fit many things.
@@ -105,6 +132,11 @@ For each DVD title that holds episodes:
    you look at anything. Check the count fits the season (`tmdb_season`).
 3. **Confirm by reading, not by recalling.** An episode is `confirmed` only when something on screen
    pins its number:
+   - the disc's own menu: an episode-selection button whose text is an episode's title as TMDb gives
+     it (or "Episode 17") and whose target is this title (`buttons_by_title`; check the text against
+     the page's picture); quote the page, button and text in `how`. The menu's button order is
+     also the disc's episode order, and it shows which title is a play-all ("Play All" plays it, or
+     it is a title no episode button plays and as long as the episodes together);
    - an episode number or title card ("EPISODE:8", "Order:09", a card at the mid-episode break, a
      next-episode preview card naming the next one);
    - an on-screen episode title that matches TMDb's title for that number;
@@ -206,6 +238,7 @@ to you.
 ## Finishing
 
 `identify` once (kind, title, year, tmdb_id (or `unlisted` for a disc TMDb does not list), season for a
-series, confidence, evidence, notes, and disagreements if any; `extras` with a name for each extra you saw named, if any). For a series, then `episodes` once, last (per title: first, last, numbers,
+series, confidence, evidence, notes, and disagreements if any; `extras` with a name for each extra you saw named, if any, and
+`extras_only` for a bonus disc). For a series, then `episodes` once, last (per title: first, last, numbers,
 starts_s and start_chapters for several episodes in one title, confirmed, how, confidence; plus
 order, notes and disagreements if any).

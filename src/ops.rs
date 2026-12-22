@@ -456,6 +456,8 @@ pub fn disc_titles(name: &str) -> anyhow::Result<Value> {
         anyhow::bail!("MakeMKV read no titles: {last3:?}");
     }
     let in_titles = is_titles(&src);
+    // DVD titles MakeMKV lists once per angle: each entry says which angle it plays (the menus' `angle` targets).
+    let multi_angle: std::collections::HashSet<u32> = titles.iter().filter(|t| t.angle.is_some_and(|a| a > 1)).filter_map(|t| t.dvd_title).collect();
     let mut out = Vec::new();
     for t in &titles {
         let mut dvd_title = t.dvd_title;
@@ -473,10 +475,21 @@ pub fn disc_titles(name: &str) -> anyhow::Result<Value> {
         if let Some(p) = &t.playlist {
             e["playlist"] = json!(p);
         }
+        if let (Some(a), Some(n)) = (t.angle, t.dvd_title)
+            && multi_angle.contains(&n)
+        {
+            e["angle"] = json!(a);
+        }
         if in_titles && !t.makemkv_file.as_deref().is_some_and(|f| !f.is_empty() && src.join(f).is_file()) {
             e["unreadable"] = json!(true); // listed by MakeMKV, but its stream could not be read and decrypted whole
         }
         out.push(e);
+    }
+    // A DVD's titles MakeMKV skipped (navigation error), listed for an ffmpeg rip (dr-7gc).
+    let ifo = if src.is_dir() { None } else { ifo_titles(name) };
+    let fallback = ifo.as_deref().map(|ifo| ffmpeg_fallback(&titles, ifo, &makemkv::skipped_titles(&stdout), crate::rip::min_title_s()));
+    if let Some(Ok(fb)) = &fallback {
+        out.extend(fb.iter().cloned());
     }
     let last = sm.get("last").cloned().unwrap_or(Value::Null);
     let mut res = json!({
@@ -495,11 +508,13 @@ pub fn disc_titles(name: &str) -> anyhow::Result<Value> {
     if !same.is_empty() {
         res["same_label"] = json!(same);
     }
-    if !src.is_dir()
-        && let Some(ifo) = ifo_titles(name) {
+    if let Some(ifo) = ifo {
         // Only when MakeMKV found no feature at all: copy-protected discs carry dozens of decoy film-length
         // titles that MakeMKV hides on purpose while listing the real one (Alice in Wonderland 2010).
-        let seen: BTreeSet<Option<u32>> = titles.iter().map(|t| t.dvd_title).collect();
+        let mut seen: BTreeSet<Option<u32>> = titles.iter().map(|t| t.dvd_title).collect();
+        if let Some(Ok(fb)) = &fallback {
+            seen.extend(fb.iter().map(|t| t["dvd_title"].as_u64().map(|n| n as u32)));
+        }
         let longest = titles.iter().map(|t| t.length_s).max().unwrap_or(0);
         let missed: Vec<&Value> = if longest < MAKEMKV_NO_FEATURE_S {
             ifo.iter()
@@ -509,19 +524,78 @@ pub fn disc_titles(name: &str) -> anyhow::Result<Value> {
             vec![]
         };
         res["ifo_titles"] = json!(ifo);
+        let mut warnings = Vec::new();
+        match &fallback {
+            Some(Ok(fb)) if !fb.is_empty() => {
+                let list: Vec<String> = fb.iter().map(|t| format!("DVD title {} ({} min)", t["dvd_title"], t["length_s"].as_u64().unwrap_or(0) / 60)).collect();
+                warnings.push(format!(
+                    "MakeMKV skipped {} ({}). The entries with `ripped_by: \"ffmpeg\"` are those titles, from the disc's own title table, and the rip reads them with ffmpeg instead. Treat them as any other title (scan them); `makemkv_index` is null.",
+                    list.join(", "),
+                    fb.iter().map(|t| t["makemkv_skipped"].as_str().unwrap_or("")).collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>().join("; ")
+                ));
+            }
+            Some(Err(w)) => warnings.push(w.clone()),
+            _ => {}
+        }
         if !missed.is_empty() {
             res["missed_by_makemkv"] = json!(missed);
             let list: Vec<String> = missed
                 .iter()
                 .map(|t| format!("DVD title {} ({} min)", t["dvd_title"], t["length_s"].as_i64().unwrap_or(0) / 60))
                 .collect();
-            res["warning"] = json!(format!(
+            warnings.push(format!(
                 "The disc's own title table (IFO) lists {} that MakeMKV did not list. MakeMKV skips a title it cannot navigate, usually because of unreadable sectors on a damaged disc, and will not rip it. A long missed title is most likely the main feature.",
                 list.join(", ")
             ));
         }
+        if !warnings.is_empty() {
+            res["warning"] = json!(warnings.join(" "));
+        }
     }
     Ok(res)
+}
+
+/// More titles than this for an ffmpeg rip is a structure-protected disc's decoys, not titles MakeMKV failed on.
+const FFMPEG_FALLBACK_MAX: usize = 3;
+
+/// The DVD titles MakeMKV did not list that the rip reads with ffmpeg instead (dr-7gc), as disc_titles entries
+/// (`ripped_by: "ffmpeg"`, `makemkv_index` null, length and chapters from the IFO, `makemkv_skipped`: why): those at
+/// least `min_s` long that MakeMKV said it skipped for a navigation error (MSG 3015, `skipped`), and, when MakeMKV
+/// lists nothing as long as 0.6 of it, an IFO title at least 0.6 of the IFO's longest. Err(warning) when that
+/// finds more than FFMPEG_FALLBACK_MAX: copy-protected discs carry dozens of decoy film-length titles MakeMKV hides
+/// on purpose (Alice in Wonderland 2010), and ripping them all would fill staging.
+pub fn ffmpeg_fallback(listed: &[makemkv::Title], ifo: &[Value], skipped: &[(u32, u64)], min_s: u64) -> Result<Vec<Value>, String> {
+    let seen: BTreeSet<u32> = listed.iter().filter_map(|t| t.dvd_title).collect();
+    let listed_longest = listed.iter().map(|t| t.length_s).max().unwrap_or(0);
+    let ifo_longest = ifo.iter().filter_map(|t| t["length_s"].as_u64()).max().unwrap_or(0);
+    let picked: Vec<Value> = ifo
+        .iter()
+        .filter_map(|t| {
+            let n = t["dvd_title"].as_u64()? as u32;
+            let len = t["length_s"].as_u64()?;
+            if seen.contains(&n) || len < min_s {
+                return None;
+            }
+            let why = if skipped.iter().any(|s| s.0 == n) {
+                "navigation error, MakeMKV message 3015"
+            } else if len as f64 >= 0.6 * ifo_longest as f64 && (listed_longest as f64) < 0.6 * len as f64 {
+                "not listed by MakeMKV"
+            } else {
+                return None;
+            };
+            Some(json!({"makemkv_index": null, "dvd_title": n, "length_s": len, "chapters": t["chapters"], "size": null,
+                        "makemkv_file": null, "ripped_by": "ffmpeg", "makemkv_skipped": why}))
+        })
+        .collect();
+    if picked.len() > FFMPEG_FALLBACK_MAX {
+        let nums: Vec<String> = picked.iter().map(|t| t["dvd_title"].to_string()).collect();
+        return Err(format!(
+            "MakeMKV left out {} long titles the disc's title table lists (DVD titles {}): too many to be titles it failed on, most likely a copy-protected disc's decoys; none of them is ripped.",
+            picked.len(),
+            nums.join(", ")
+        ));
+    }
+    Ok(picked)
 }
 
 fn op_disc_titles(a: &Value) -> anyhow::Result<Value> {
@@ -1048,6 +1122,7 @@ pub fn call(op: &str, args: &Value) -> anyhow::Result<Value> {
         "disc_titles" => op_disc_titles(a),
         "chapters" => op_chapters(a),
         "speech" => op_speech(a),
+        "menus" => crate::menus::op(a),
         "library_order" => library::order(a),
         _ => refuse(format!("unknown op {op:?}")),
     }
@@ -1102,6 +1177,38 @@ mod tests {
         assert!((seq_ratio("starbright", "starbrlght") - 0.9).abs() < 1e-9);
         assert_eq!(partial("starbright", "partonestarbrightfallingstar"), 1.0);
         assert_eq!(partial("thefan", "thebattle"), 0.0);
+    }
+
+    /// dr-7gc: MI2's film (DVD title 1, 2:03:25) skipped by MakeMKV with message 3015 is listed for ffmpeg;
+    /// THOMAS_CROWN_AFFAIR_PANSCAN, where MakeMKV lists nothing, the same; decoys are not; a listed title never is.
+    #[test]
+    fn ffmpeg_fallback_titles() {
+        let ifo = |l: &[(u64, u64)]| l.iter().map(|&(n, s)| json!({"dvd_title": n, "length_s": s, "chapters": 2, "vts": 1})).collect::<Vec<_>>();
+        let mi2 = include_str!("../tests/fixtures/mi2_makemkv_info.txt");
+        let listed = makemkv::titles(mi2);
+        let table = ifo(&[(1, 7405), (2, 0), (3, 312), (4, 398), (6, 868), (7, 38)]);
+        let fb = ffmpeg_fallback(&listed, &table, &makemkv::skipped_titles(mi2), 120).unwrap();
+        assert_eq!(fb.len(), 1);
+        assert_eq!(fb[0]["dvd_title"], json!(1));
+        assert_eq!(fb[0]["length_s"], json!(7405));
+        assert_eq!(fb[0]["ripped_by"], json!("ffmpeg"));
+        assert!(fb[0]["makemkv_index"].is_null());
+        assert!(fb[0]["makemkv_skipped"].as_str().unwrap().contains("3015"));
+        // The same disc without message 3015: title 1 is still found, MakeMKV listing nothing near its length.
+        let fb = ffmpeg_fallback(&listed, &table, &[], 120).unwrap();
+        assert_eq!(fb.iter().map(|t| t["dvd_title"].as_u64().unwrap()).collect::<Vec<_>>(), [1]);
+        assert_eq!(fb[0]["makemkv_skipped"], json!("not listed by MakeMKV"));
+        let tc = include_str!("../tests/fixtures/thomas_crown_makemkv_info.txt");
+        let fb = ffmpeg_fallback(&makemkv::titles(tc), &ifo(&[(1, 6801), (2, 0), (3, 0)]), &makemkv::skipped_titles(tc), 120).unwrap();
+        assert_eq!(fb.iter().map(|t| t["dvd_title"].as_u64().unwrap()).collect::<Vec<_>>(), [1]);
+        // MakeMKV lists the film: titles it left out are not ripped (decoys), and a skipped short title neither.
+        let film = vec![makemkv::Title { makemkv_index: 0, dvd_title: Some(5), length_s: 6000, chapters: None, size: None,
+                                         bytes: None, playlist: None, makemkv_file: Some("t00.mkv".into()), angle: None }];
+        assert!(ffmpeg_fallback(&film, &ifo(&[(1, 5990), (2, 5995), (5, 6000), (6, 30)]), &[(6, 30)], 120).unwrap().is_empty());
+        // Many long titles left out with nothing listed: decoys, refused with a warning.
+        let many = ifo(&(1..=8).map(|n| (n, 6000 + n)).collect::<Vec<_>>());
+        let e = ffmpeg_fallback(&[], &many, &[], 120).unwrap_err();
+        assert!(e.contains("decoys"), "{e}");
     }
 
     #[test]

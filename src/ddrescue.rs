@@ -129,6 +129,47 @@ pub fn finished_ranges(text: &str) -> anyhow::Result<Vec<(u64, u64)>> {
     Ok(out)
 }
 
+/// A ddrescue map with the finished parts of `areas` (byte ranges [from, to), sorted, apart) marked untried, so the
+/// next run reads them again; what is already not finished keeps its status. Also the bytes marked.
+pub fn mark_untried(text: &str, areas: &[(u64, u64)]) -> anyhow::Result<(String, u64)> {
+    let mut blocks: Vec<(u64, u64, String)> = Vec::new(); // (from, to, status)
+    let mut push = |a: u64, b: u64, st: &str| match blocks.last_mut() {
+        _ if a >= b => {}
+        Some(last) if last.1 == a && last.2 == st => last.1 = b,
+        _ => blocks.push((a, b, st.to_string())),
+    };
+    let mut marked = 0;
+    for line in data_lines(text).skip(1) {
+        let f: Vec<&str> = line.split_whitespace().collect();
+        let (Some(pos), Some(size), Some(st)) = (f.first().and_then(|x| hex(x)), f.get(1).and_then(|x| hex(x)), f.get(2))
+        else {
+            anyhow::bail!("bad map line {line:?}");
+        };
+        let end = pos + size;
+        if *st != "+" {
+            push(pos, end, st);
+            continue;
+        }
+        let mut at = pos;
+        for &(a, b) in areas {
+            let (a, b) = (a.clamp(at, end), b.clamp(at, end));
+            if a < b {
+                push(at, a, "+");
+                push(a, b, "?");
+                marked += b - a;
+                at = b;
+            }
+        }
+        push(at, end, "+");
+    }
+    let mut out: String = text.lines().take_while(|l| l.starts_with('#')).filter(|l| !l.contains("current_pos")).map(|l| format!("{l}\n")).collect();
+    out += "# current_pos  current_status  current_pass\n0x00000000     ?               1\n#      pos        size  status\n";
+    for (a, b, st) in blocks {
+        out += &format!("0x{a:08X}  0x{:08X}  {st}\n", b - a);
+    }
+    Ok((out, marked))
+}
+
 pub fn map_stats(mapf: &Path) -> anyhow::Result<MapStats> {
     parse_map(&std::fs::read_to_string(mapf)?)
 }
@@ -303,6 +344,21 @@ mod tests {
         assert_eq!(finished_ranges(DAMAGED).unwrap(), vec![(0, 0x0FFFF000), (0x20010800, 0x00800000)]);
         assert_eq!(finished_ranges("0x0 + 2\n0x0 0x800 +\n0x800 0x800 +\n0x1000 0x800 ?\n").unwrap(), vec![(0, 0x1000)]);
         assert_eq!(finished_ranges(DVD_MAP).unwrap(), vec![(0, 7_211_563_008)]);
+    }
+
+    #[test]
+    fn marking_untried() {
+        // in the first area, across into the bad sectors, and past the end
+        let (m, n) = mark_untried(DAMAGED, &[(0x1000, 0x3000), (0x0FFFE000, 0x10000800), (0x20800000, 0x30000000)]).unwrap();
+        assert_eq!(n, 0x2000 + 0x1000 + 0x10800);
+        let (a, b) = (parse_map(DAMAGED).unwrap(), parse_map(&m).unwrap());
+        assert_eq!(b.by_status, ByStatus { finished: a.by_status.finished - n, untried: a.by_status.untried + n, ..a.by_status });
+        assert_eq!(finished_ranges(&m).unwrap(), vec![(0, 0x1000), (0x3000, 0x0FFFB000), (0x20010800, 0x007EF800)]);
+        assert_eq!(parse_position(&m), ("?".to_string(), 1));
+        assert!(m.starts_with("# Mapfile. Created by GNU ddrescue"));
+        // nothing to mark: the same areas; marking again changes nothing
+        assert_eq!(mark_untried(DAMAGED, &[]).unwrap().1, 0);
+        assert_eq!(mark_untried(&m, &[(0x1000, 0x3000)]).unwrap(), (m.clone(), 0));
     }
 
     #[test]

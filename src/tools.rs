@@ -53,11 +53,11 @@ pub struct Tool {
 pub const ROLES: &[(&str, &[&str])] = &[
     (
         "reviewer",
-        &["disc_titles", "chapters", "scan", "title_text", "speech", "library_list", "library_order", "tmdb_search", "tmdb_details", "tmdb_season", "approve"],
+        &["disc_titles", "menus", "chapters", "scan", "title_text", "speech", "library_list", "library_order", "tmdb_search", "tmdb_details", "tmdb_season", "approve"],
     ),
     (
         "identifier",
-        &["disc_titles", "chapters", "scan", "title_text", "speech", "library_list", "library_order", "tmdb_search", "tmdb_details", "tmdb_season", "identify", "episodes"],
+        &["disc_titles", "menus", "chapters", "scan", "title_text", "speech", "library_list", "library_order", "tmdb_search", "tmdb_details", "tmdb_season", "identify", "episodes"],
     ),
     ("librarian", &["library_tree", "propose_layout"]),
 ];
@@ -177,6 +177,31 @@ fn build() -> Vec<Tool> {
             "scan",
         ),
         op(
+            "menus",
+            concat!(
+                "The disc's own menus (DVD disc images): every menu page as a picture with its buttons outlined ",
+                "and numbered, the text read on it, and where each button goes. A button's `target` is a ",
+                "`dvd_title` (the number disc_titles uses; with `chapter`, `pgc` and `length_s` where MakeMKV lists ",
+                "the title's parts as entries of their own, `angle` for a multi-angle title), another `page`, a ",
+                "`menu_video` (an extra kept with the menus, which MakeMKV does not rip), or `unresolved` with the ",
+                "reason. `text` is what is written on the button, `text_beside` the words next to a button that is ",
+                "only a marker or a thumbnail; check both against the picture. `buttons_by_title` gathers, per ",
+                "title, the buttons that play it: the disc's own names for its extras and episodes. Gallery pages ",
+                "(stills) are listed in short; `pages` draws the pages you name (default: the first 30). On a Blu-ray ",
+                "it says what runs the menus (`menu_kind` bd-j or hdmv, and where the first playback and top menu ",
+                "lead) and, for HDMV menus, each page's buttons and their targets (`dvd_title` = playlist), not drawn."
+            ),
+            obj(
+                json!({
+                    "capture": {"type": "string", "description": "Disc image folder name"},
+                    "pages": {"type": "array", "items": {"type": "integer", "minimum": 1}, "description": "Draw only these pages"},
+                    "width": {"type": "integer", "minimum": 240, "maximum": 960, "description": "Picture width in px (default 640)"}
+                }),
+                &["capture"],
+            ),
+            "menus",
+        ),
+        op(
             "speech",
             concat!(
                 "Hear what is said: local speech-to-text of one stretch (`start_s`-`end_s`, up to 600 s) of a ripped ",
@@ -220,7 +245,8 @@ fn build() -> Vec<Tool> {
             "disc_titles",
             concat!(
                 "The titles on a disc image (as MakeMKV will see them when it rips): DVD title number, length in ",
-                "seconds, chapters, size, the file name MakeMKV will give it. Use with `scan` to look at a disc ",
+                "seconds, chapters, size, the file name MakeMKV will give it, and for a multi-angle DVD title (listed ",
+                "once per angle) the `angle` each entry plays. Use with `scan` to look at a disc ",
                 "before it is ripped. `thediscdb` says whether TheDiscDB catalogues this exact pressing (by content ",
                 "hash) and, if so, what each title is."
             ),
@@ -313,6 +339,11 @@ fn build() -> Vec<Tool> {
                         "differs). List it even when you are sure of your reading: a disagreement is always shown to ",
                         "a person before filing. Leave it out when there is none.")},
                     "extras": extras_prop(),
+                    "extras_only": {"type": "boolean", "description": concat!(
+                        "Film only: true when the disc holds only the film's extras, not the film (a bonus or ",
+                        "special-features disc), so no title on it is filed as the film, however long. Say in ",
+                        "`evidence` what shows it (the main menu offers only special features, no button plays the ",
+                        "film, the longest title is a documentary or a play-all of featurettes).")},
                     "unlisted": obj(json!({
                         "searched": {"type": "array", "items": s, "description": concat!(
                             "Each search you made and what came back: tmdb_search queries (title variants, with and ",
@@ -432,13 +463,17 @@ fn extras_prop() -> Value {
     let item = obj(
         json!({
             "title": {"type": "integer", "description": "DVD title number"},
-            "name": {"type": "string", "description": "What the extra is, as the disc's menu or its own opening names it, e.g. 'Making of The Clone Wars'"}
+            "name": {"type": "string", "description": "What the extra is, as the disc's menu or its own opening names it, e.g. 'Making of The Clone Wars'"},
+            "makemkv_index": {"type": "integer", "description": concat!(
+                "When disc_titles lists several entries for this DVD title (its parts, or one per angle): the ",
+                "entry's makemkv_index, so each part gets its own name. Leave it out to name every entry of the title.")}
         }),
         &["title", "name"],
     );
     json!({"type": "array", "items": item, "description": concat!(
-        "Optional: names for extras (titles that are neither the film nor an episode) you saw named on the disc. ",
-        "They become the extras' file names; an extra left out is named after the disc and its title number.")})
+        "Optional: names for extras (titles that are neither the film nor an episode) you saw named on the disc, ",
+        "best as its menu names them (`menus`). They become the extras' file names; an extra left out is named ",
+        "after the disc and its title number.")})
 }
 
 /// A role's tools. RIP_DROP_TOOLS (comma-separated, experiments only) takes some away.
@@ -941,7 +976,37 @@ impl Runner {
         if name == "scan" {
             return self.render_scan(result);
         }
+        if name == "menus" {
+            return self.render_menus(result);
+        }
         Ok((vec![text(pretty(&result))], result))
+    }
+
+    /// The menus JSON as text, each page's picture saved in the run folder and shown after it.
+    fn render_menus(&self, result: Value) -> anyhow::Result<Outcome> {
+        let mut logged = result;
+        let mut pictures = Vec::new();
+        for p in logged.get_mut("pages").and_then(Value::as_array_mut).into_iter().flatten() {
+            let Some(b64) = p.as_object_mut().and_then(|o| o.remove("image_jpeg_b64")) else { continue };
+            let Some(b64) = b64.as_str().filter(|s| !s.is_empty()).map(str::to_string) else { continue };
+            let n = p.get("page").and_then(Value::as_u64).unwrap_or(0);
+            let rel = format!("images/{}-{:03}-menu-{n:02}.jpg", self.role, self.seq);
+            match base64::engine::general_purpose::STANDARD.decode(&b64) {
+                Ok(bytes) => {
+                    fs::write(self.run_dir.join(&rel), bytes)?;
+                    p["image"] = json!(rel);
+                }
+                Err(e) => p["image_error"] = json!(format!("bad base64: {e}")),
+            }
+            pictures.push((n, b64));
+        }
+        // Compact JSON: a disc with many pages gives tens of KB.
+        let mut parts = vec![text(serde_json::to_string(&logged)?)];
+        for (n, b64) in pictures {
+            parts.push(text(format!("Menu page {n}:")));
+            parts.push(image(&b64));
+        }
+        Ok((parts, logged))
     }
 
     fn render_scan(&self, result: Value) -> anyhow::Result<Outcome> {
@@ -1043,6 +1108,11 @@ pub(crate) mod tests {
             "scan" => Ok(json!({"source": "title 1", "duration_s": 1300.4, "width": 240, "crop": [0, 0.6, 1, 0.4],
                 "frames": [{"time_s": 1.5, "text": "HELLO"}, {"time_s": 3.0, "text": ""}],
                 "sheet_jpeg_b64": base64::engine::general_purpose::STANDARD.encode(b"\xff\xd8jpeg")})),
+            "menus" => Ok(json!({"menus": true, "capture": args["capture"], "pages": [
+                {"page": 1, "buttons": [{"button": 1, "text": "EPISODES", "target": {"page": 2}}],
+                 "image_jpeg_b64": base64::engine::general_purpose::STANDARD.encode(b"\xff\xd8one")},
+                {"page": 2, "buttons": [{"button": 1, "text": "BOUNTY HUNTERS", "target": {"dvd_title": 3, "length_s": 1353}}],
+                 "image_jpeg_b64": base64::engine::general_purpose::STANDARD.encode(b"\xff\xd8two")}]})),
             other => anyhow::bail!("no op {other}"),
         }
     }
@@ -1127,6 +1197,24 @@ pub(crate) mod tests {
         assert_eq!(l[0]["result"]["sheet"], "images/identifier-001-scan.jpg");
         assert!(l[0]["result"].get("sheet_jpeg_b64").is_none());
         assert_eq!(fs::read(d.path().join("images/identifier-001-scan.jpg")).unwrap(), b"\xff\xd8jpeg");
+    }
+
+    #[test]
+    fn menus_saves_each_page_and_returns_the_pictures() {
+        let d = tempfile::tempdir().unwrap();
+        // Not given to a role yet: the renderer on its own.
+        let r = runner(d.path(), "identifier", None, true);
+        fs::create_dir_all(d.path().join("images")).unwrap();
+        let (parts, logged) = r.render("menus", fake_call("menus", &json!({"capture": "C"})).unwrap()).unwrap();
+        let t = parts[0]["text"].as_str().unwrap();
+        assert!(t.contains("BOUNTY HUNTERS") && !t.contains("image_jpeg_b64"), "{t}");
+        assert_eq!(parts[1]["text"], "Menu page 1:");
+        assert_eq!(parts[2]["type"], "image");
+        assert_eq!(parts[4]["type"], "image");
+        let rel = logged["pages"][1]["image"].as_str().unwrap();
+        assert!(rel.starts_with("images/identifier-") && rel.ends_with("-menu-02.jpg"), "{rel}");
+        assert!(logged["pages"][1].get("image_jpeg_b64").is_none());
+        assert_eq!(fs::read(d.path().join(rel)).unwrap(), b"\xff\xd8two");
     }
 
     #[test]

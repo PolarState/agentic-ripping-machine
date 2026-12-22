@@ -28,7 +28,7 @@ use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -39,6 +39,8 @@ const TAIL: usize = 2000;
 const KEEP_RUNS: usize = 200;
 /// After SIGTERM at the time limit, how long before SIGKILL.
 const KILL_GRACE: Duration = Duration::from_secs(10);
+/// How long to keep trying to start a program that is open for writing (ETXTBSY).
+const BUSY_WAIT: Duration = Duration::from_secs(2);
 
 /// The folders a hook is told about, and the one relative programs are taken from.
 #[derive(Debug, Clone)]
@@ -187,6 +189,18 @@ fn kill_group(pid: u32, sig: i32) {
     }
 }
 
+/// Start `cmd`, trying again for up to BUSY_WAIT while its program is open for writing: a script being saved, or
+/// just written by this process while another thread's fork still holds a copy of the descriptor until it execs.
+fn spawn(cmd: &mut Command) -> std::io::Result<Child> {
+    let t = Instant::now();
+    loop {
+        match cmd.spawn() {
+            Err(e) if e.raw_os_error() == Some(libc::ETXTBSY) && t.elapsed() < BUSY_WAIT => std::thread::sleep(Duration::from_millis(10)),
+            r => return r,
+        }
+    }
+}
+
 /// Run one hook on one event (JSON); the record of the run.
 pub fn run_hook(h: &Hook, ev: &Value, ctx: &Ctx) -> Value {
     let t0 = Instant::now();
@@ -206,7 +220,7 @@ pub fn run_hook(h: &Hook, ev: &Value, ctx: &Ctx) -> Value {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .process_group(0);
-    let mut child = match cmd.spawn() {
+    let mut child = match spawn(&mut cmd) {
         Ok(c) => c,
         Err(e) => {
             rec["ok"] = json!(false);
@@ -724,6 +738,28 @@ mod tests {
         let rec = run_hook(&h, &filed(), &c);
         assert_eq!(rec["ok"], false);
         assert!(rec["error"].as_str().unwrap().contains("could not start"), "{rec}");
+    }
+
+    /// A script still open for writing (ETXTBSY) is tried again until it is closed, and is an error if it never is.
+    #[test]
+    fn a_script_open_for_writing_is_tried_again() {
+        let d = tempfile::tempdir().unwrap();
+        let c = ctx(d.path());
+        let s = script(&c, "busy.sh", "true");
+        let h = hook(&[&s], &[], 60);
+        let open = || std::fs::OpenOptions::new().append(true).open(c.config_dir.join(&s)).unwrap();
+        let w = open();
+        let t = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(200));
+            drop(w);
+        });
+        let rec = run_hook(&h, &filed(), &c);
+        t.join().unwrap();
+        assert_eq!(rec["ok"], true, "{rec}");
+        let _w = open();
+        let rec = run_hook(&h, &filed(), &c);
+        assert_eq!(rec["ok"], false);
+        assert!(rec["error"].as_str().unwrap().contains("Text file busy"), "{rec}");
     }
 
     #[test]

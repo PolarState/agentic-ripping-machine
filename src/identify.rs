@@ -154,7 +154,7 @@ pub fn identify(capture: &str, label: Option<&str>, force: bool, record: bool, r
 pub const IDENTIFIER_REVISION: u64 = 1;
 
 /// The tools that read the disc image; a run with none of them succeeding never saw the disc.
-const DISC_TOOLS: &[&str] = &["disc_titles", "chapters", "scan", "title_text", "speech"];
+const DISC_TOOLS: &[&str] = &["disc_titles", "menus", "chapters", "scan", "title_text", "speech"];
 
 /// The reviewer's files in a run folder: its verdict (written once per run, see tools.rs `approve`), the tool
 /// and ACP logs, the prompt and the run record.

@@ -149,7 +149,8 @@ fn write_json(p: &Path, v: &Value) -> anyhow::Result<()> {
 
 /// One disc image from identification to the library: identify (unless done), rip (unless staged), plan, review a
 /// plan held only for confidence, file (if `apply`), notify. Refuses a capture whose summary.json says it is not
-/// verified (a Blu-ray decrypt that failed or could not write its titles): `disc-ripper finish` it first.
+/// verified (a Blu-ray decrypt that failed or could not write its titles: `disc-ripper finish` it first; a DVD
+/// image holding other sectors' data: insert the disc again).
 pub fn process(capture: &str, apply: bool) -> anyhow::Result<Value> {
     let slots = queue::Slots::new(1, 1);
     process_in(capture, apply, &queue::Ctx { slots: &slots, seq: 0, report: &|_, _| {} })
@@ -161,7 +162,8 @@ pub fn process_in(capture: &str, apply: bool, ctx: &queue::Ctx) -> anyhow::Resul
     let cfg = config::get();
     let summary = read_json(&cfg.paths.images.join(capture).join("summary.json")).unwrap_or_else(|| json!({}));
     if summary.get("verified") == Some(&json!(false)) {
-        anyhow::bail!("capture {capture} is not verified ({}); run `disc-ripper finish` on it first", s(&summary, "unverified"));
+        let how = if summary["kind"] == "bluray" { "; run `disc-ripper finish` on it first" } else { "" };
+        anyhow::bail!("capture {capture} is not verified ({}){how}", s(&summary, "unverified"));
     }
     let run_dir = cfg.paths.runs.join(capture);
     std::fs::create_dir_all(&run_dir)?;

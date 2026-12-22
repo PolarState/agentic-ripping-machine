@@ -87,8 +87,8 @@ mod tests {
         assert!(handle_line(&mut r, "  ").is_none());
         let list = handle_line(&mut r, r#"{"jsonrpc":"2.0","id":"a","method":"tools/list"}"#).unwrap();
         let names: Vec<&str> = list["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-        assert_eq!(names.len(), 11);
-        assert!(names.contains(&"identify") && !names.contains(&"approve"));
+        assert_eq!(names.len(), 12);
+        assert!(names.contains(&"identify") && names.contains(&"menus") && !names.contains(&"approve"));
         assert_eq!(list["id"], "a");
         assert!(list["result"]["tools"][0]["inputSchema"]["properties"].is_object());
         let call = handle_line(

@@ -99,7 +99,8 @@ fn plan_movie(ident: &Value, files: &[Value]) -> anyhow::Result<Value> {
     )
     .map(|e| (e.strip_prefix(config::get().library_out()).unwrap_or(&e).display().to_string(), e.is_dir()));
     let unreadable = s(ident, "notes").trim_start().to_uppercase().starts_with("MAIN FEATURE UNREADABLE");
-    let (folder, moves, holds) = movie_moves(files, runtime, unreadable, &dest.folder, &dest.dst, s(&d, "title"), existing.as_ref().map(|(p, d)| (p.as_str(), *d)));
+    let extras_only = ident.get("extras_only").and_then(Value::as_bool).unwrap_or(false);
+    let (folder, moves, holds) = movie_moves(files, runtime, unreadable, extras_only, &dest.folder, &dest.dst, s(&d, "title"), existing.as_ref().map(|(p, d)| (p.as_str(), *d)));
     let bonus = !moves.iter().any(|m| s(m, "what") == "main feature");
     let mut p = json!({"kind": "movie", "folder": folder, "section": section, "moves": moves, "hold": holds});
     if bonus {
@@ -110,29 +111,43 @@ fn plan_movie(ident: &Value, files: &[Value]) -> anyhow::Result<Value> {
 
 /// The title that is the film: the one nearest TMDb's runtime among those at least 0.6 of it; with no runtime,
 /// the longest. None when no title is that long: an extras-only (bonus) disc, or one whose feature was not ripped.
+/// A play-all of a title's own parts is never the film (Die Another Day disc 2: title 2's 4893 s entry is its
+/// seven featurettes of 389-1465 s back to back, longer than 0.6 of the film's 133 minutes).
 fn feature_title(files: &[Value], runtime: f64) -> Option<usize> {
-    if files.is_empty() {
-        return None;
-    }
+    let candidates = (0..files.len()).filter(|&i| !play_all_of_parts(files, i));
     if runtime <= 0.0 {
-        return (0..files.len()).reduce(|best, i| if len_s(&files[i]) > len_s(&files[best]) { i } else { best });
+        return candidates.reduce(|best, i| if len_s(&files[i]) > len_s(&files[best]) { i } else { best });
     }
-    (0..files.len())
+    candidates
         .filter(|&i| len_s(&files[i]) >= 0.6 * runtime)
         .reduce(|best, i| if (len_s(&files[i]) - runtime).abs() < (len_s(&files[best]) - runtime).abs() { i } else { best })
+}
+
+/// File `i` is the other entries MakeMKV listed for the same DVD title (a title of several PGCs) back to back:
+/// at least two of them, shorter, adding up to its length within 1% (5 s at least).
+fn play_all_of_parts(files: &[Value], i: usize) -> bool {
+    let t = g(&files[i], "title");
+    if t.is_null() {
+        return false;
+    }
+    let parts: Vec<f64> = (0..files.len()).filter(|&j| j != i && g(&files[j], "title") == t).map(|j| len_s(&files[j])).filter(|&l| l > 0.0 && l < len_s(&files[i])).collect();
+    let sum: f64 = parts.iter().sum();
+    parts.len() >= 2 && (sum - len_s(&files[i])).abs() <= (0.01 * len_s(&files[i])).max(5.0)
 }
 
 /// A film disc's moves and holds, and the folder they go in. `existing`: the film already in the target section
 /// (library-relative path, whether it is a folder). A disc holding the film files it as the main feature and the
 /// rest as its extras, held `already_exists` when the film is there. A disc with no title near the film's length
 /// is its bonus disc: every title goes to the film's extras folder (the existing film's folder when it has one),
-/// which duplicates nothing. When the identifier says the main feature was unreadable, the titles go the same way
+/// which duplicates nothing; so is a disc the identifier calls `extras_only` (it read the disc's menus), whatever
+/// its titles' lengths. When the identifier says the main feature was unreadable, the titles go the same way
 /// but the disc is held `not_ripped`, so the film is not left out unnoticed.
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn movie_moves(
     files: &[Value],
     runtime: f64,
     unreadable: bool,
+    extras_only: bool,
     folder: &str,
     dst: &str,
     title: &str,
@@ -140,7 +155,7 @@ fn movie_moves(
 ) -> (String, Vec<Value>, Vec<Value>) {
     let mut holds = vec![];
     let mut moves = vec![];
-    let main = feature_title(files, runtime);
+    let main = if extras_only { None } else { feature_title(files, runtime) };
     let folder = match (main, existing) {
         (None, Some((have, true))) => have.to_string(),
         // The film is a loose file in the section: its extras belong in a folder of its own, named as the file is,
@@ -499,7 +514,8 @@ fn plan_series(ident: &Value, eps: &Value, files: &[Value]) -> anyhow::Result<Va
 /// - `low_confidence`: the identity or a title's episode map is below CONFIDENT. The only kind the reviewer agent
 ///   may clear.
 /// - `database_disagrees`: what the agent read on the disc contradicts TMDb or TheDiscDB. Always a person's call.
-/// - `not_ripped`: a mapped title has no ripped file. `rip_failed`: MakeMKV failed on part of the disc.
+/// - `not_ripped`: a mapped title has no ripped file. `rip_failed`: MakeMKV failed on part of the disc, or ffmpeg
+///   could not read whole a title MakeMKV skipped (rip.rs `ffmpeg_title`).
 /// - `no_episode_list`: TMDb gave no episode list. `missing_split_points`: several episodes, no start chapters.
 /// - `already_exists`: a destination is already in the library (filing never overwrites), or the film's folder
 ///   (same TMDb id, or title and year) in the target section, or the episode in the show's season folder, under
@@ -598,7 +614,8 @@ pub fn plan(run_dir: &Path, rip: &Value) -> anyhow::Result<Value> {
     let disc = disc_name(run_dir, &ident, rip);
     let mut described = extra_descriptions(&ident);
     described.extend(extra_descriptions(&eps));
-    name_extras(&mut p, &disc, &described, &|d| out.join(d).exists());
+    let index: HashMap<String, String> = files.iter().filter(|f| !g(f, "makemkv_index").is_null()).map(|f| (s(f, "file").to_string(), show(&g(f, "makemkv_index")))).collect();
+    name_extras(&mut p, &disc, &described, &index, &|d| out.join(d).exists());
     if p["moves"].as_array().is_some_and(|m| m.iter().any(|mv| s(mv, "what") == "extra")) {
         p["disc_name"] = json!(disc);
     }
@@ -614,7 +631,7 @@ pub fn plan(run_dir: &Path, rip: &Value) -> anyhow::Result<Value> {
     p["hold"].as_array_mut().unwrap().extend(exists);
     if let Some(failed) = rip.get("failed").and_then(Value::as_array).filter(|f| !f.is_empty()) {
         let two: Vec<String> = failed.iter().take(2).map(show).collect();
-        p["hold"].as_array_mut().unwrap().push(hold("rip_failed", format!("MakeMKV failed on part of the disc: {two:?}"), None, json!({"failed": failed})));
+        p["hold"].as_array_mut().unwrap().push(hold("rip_failed", format!("the rip failed on part of the disc: {two:?}"), None, json!({"failed": failed})));
     }
     if let Some(h) = partial_recovery(rip) {
         p["hold"].as_array_mut().unwrap().push(h);
@@ -686,7 +703,9 @@ fn disc_name(run_dir: &Path, ident: &Value, rip: &Value) -> String {
     if generic_label(&label) && !capture.is_empty() { clean(&capture) } else { label }
 }
 
-/// The agent's names for extras (`extras: [{title, name}]` in identify.json or episodes.json), by DVD title.
+/// The agent's names for extras (`extras: [{title, name, makemkv_index?}]` in identify.json or episodes.json),
+/// keyed by DVD title ("2"), or by title and MakeMKV entry ("2#5") when the agent named one entry of a title
+/// MakeMKV lists several times (its PGCs, its angles).
 fn extra_descriptions(answer: &Value) -> HashMap<String, String> {
     answer["extras"]
         .as_array()
@@ -695,9 +714,19 @@ fn extra_descriptions(answer: &Value) -> HashMap<String, String> {
         .filter_map(|e| {
             let name = clean(s(e, "name"));
             let t = e.get("title").filter(|t| !t.is_null())?;
-            (!name.is_empty()).then(|| (show(t), name))
+            let key = match e.get("makemkv_index").filter(|i| !i.is_null()) {
+                Some(i) => format!("{}#{}", show(t), show(i)),
+                None => show(t),
+            };
+            (!name.is_empty()).then_some((key, name))
         })
         .collect()
+}
+
+/// The agent's name for an extra move: by its MakeMKV entry (`index`: ripped file -> makemkv_index), else by title.
+fn description_of<'a>(mv: &Value, described: &'a HashMap<String, String>, index: &HashMap<String, String>) -> Option<&'a String> {
+    let t = show(&g(mv, "title"));
+    index.get(s(mv, "src")).and_then(|i| described.get(&format!("{t}#{i}"))).or_else(|| described.get(&t))
 }
 
 /// Give each extra in a plan a file name of its own, so the discs of a set (whose MakeMKV files are all
@@ -705,10 +734,10 @@ fn extra_descriptions(answer: &Value) -> HashMap<String, String> {
 /// An extra the agent described is named by its description; where two descriptions clash (in this plan, or
 /// with a file already in the folder) the disc's name is put in front. Any other extra is the disc's name with
 /// MakeMKV's `_tNN` suffix. The extras folder (the layout's) is kept.
-fn name_extras(p: &mut Value, disc: &str, described: &HashMap<String, String>, taken: &dyn Fn(&str) -> bool) {
+fn name_extras(p: &mut Value, disc: &str, described: &HashMap<String, String>, index: &HashMap<String, String>, taken: &dyn Fn(&str) -> bool) {
     let Some(moves) = p["moves"].as_array_mut() else { return };
     let tnn = Regex::new(r"(_t\d+)$").unwrap();
-    let mut named: Vec<(usize, String, String, bool)> = vec![]; // move, folder, name, from a description
+    let mut named: Vec<(usize, String, String, bool, String)> = vec![]; // move, folder, name, from a description, _tNN
     for (i, mv) in moves.iter().enumerate() {
         if s(mv, "what") != "extra" {
             continue;
@@ -717,31 +746,41 @@ fn name_extras(p: &mut Value, disc: &str, described: &HashMap<String, String>, t
         let folder = dst.rsplit_once('/').map(|(f, _)| f.to_string()).unwrap_or_default();
         let st = stem(s(mv, "src"));
         let suffix = tnn.captures(&st).map(|c| c[1].to_string()).unwrap_or_else(|| format!("_{st}"));
-        match described.get(&show(&g(mv, "title"))) {
-            Some(d) => named.push((i, folder, d.clone(), true)),
-            None => named.push((i, folder, format!("{disc}{suffix}"), false)),
+        match description_of(mv, described, index) {
+            Some(d) => named.push((i, folder, d.clone(), true, suffix)),
+            None => named.push((i, folder, format!("{disc}{suffix}"), false, suffix)),
         }
     }
     let path = |f: &str, n: &str| if f.is_empty() { format!("{n}.mkv") } else { format!("{f}/{n}.mkv") };
     let mut count: HashMap<String, usize> = HashMap::new();
-    for (_, f, n, _) in &named {
+    for (_, f, n, _, _) in &named {
         *count.entry(path(f, n)).or_default() += 1;
     }
-    for (i, f, n, from_desc) in &mut named {
+    for (i, f, n, from_desc, _) in &mut named {
         if *from_desc && (count[&path(f, n)] > 1 || taken(&path(f, n))) {
             *n = format!("{disc} - {n}");
         }
-        if *from_desc {
-            moves[*i]["description"] = json!(described[&show(&g(&moves[*i], "title"))]);
+        if *from_desc && let Some(d) = description_of(&moves[*i], described, index) {
+            moves[*i]["description"] = json!(d);
         }
     }
-    // The same description twice on one disc: the title number tells them apart.
+    // The same description twice on one disc: the title number tells them apart, and where one title gave
+    // several entries (its parts or angles, named once for the title), MakeMKV's _tNN as well.
+    let titled: Vec<String> = named.iter().map(|(_, f, n, _, _)| path(f, n)).collect();
     let mut count: HashMap<String, usize> = HashMap::new();
-    for (_, f, n, _) in &named {
-        *count.entry(path(f, n)).or_default() += 1;
+    for p in &titled {
+        *count.entry(p.clone()).or_default() += 1;
     }
-    for (i, f, n, _) in &named {
-        let n = if count[&path(f, n)] > 1 { format!("{n} (title {})", show(&g(&moves[*i], "title"))) } else { n.clone() };
+    let mut renamed: Vec<String> = vec![];
+    for (k, (i, _, n, _, _)) in named.iter().enumerate() {
+        renamed.push(if count[&titled[k]] > 1 { format!("{n} (title {})", show(&g(&moves[*i], "title"))) } else { n.clone() });
+    }
+    let mut count: HashMap<String, usize> = HashMap::new();
+    for (k, (_, f, _, _, _)) in named.iter().enumerate() {
+        *count.entry(path(f, &renamed[k])).or_default() += 1;
+    }
+    for (k, (i, f, _, _, suffix)) in named.iter().enumerate() {
+        let n = if count[&path(f, &renamed[k])] > 1 { format!("{}{suffix}", renamed[k]) } else { renamed[k].clone() };
         moves[*i]["dst"] = json!(path(f, &n));
     }
 }
@@ -1109,13 +1148,43 @@ mod extras_tests {
     }
 
     #[test]
+    fn extras_named_per_makemkv_entry() {
+        // Die Another Day disc 2: title 2 is MakeMKV's entries 0-7 (seven featurettes, then their play-all).
+        let mut p = plan_of("DAD2", &[(2, "D_t00.mkv"), (2, "D_t01.mkv"), (2, "D_t07.mkv"), (9, "D_t28.mkv"), (5, "D_t12.mkv"), (5, "D_t13.mkv")]);
+        let ident = json!({"extras": [
+            {"title": 2, "makemkv_index": 0, "name": "Inside Die Another Day - Part 1"},
+            {"title": 2, "makemkv_index": 1, "name": "Inside Die Another Day - Part 2"},
+            {"title": 2, "makemkv_index": 7, "name": "Inside Die Another Day - Play All"},
+            {"title": 9, "name": "Title Design"},
+            {"title": 5, "name": "Storyboard"}]});
+        let index: HashMap<String, String> = [("D_t00", 0), ("D_t01", 1), ("D_t07", 7), ("D_t28", 28), ("D_t12", 12), ("D_t13", 13)]
+            .iter()
+            .map(|(f, i)| (format!("/staging/DAD2/{f}.mkv"), i.to_string()))
+            .collect();
+        name_extras(&mut p, "DIE_ANOTHER_DAY_DISC2", &extra_descriptions(&ident), &index, &|_| false);
+        assert_eq!(
+            dsts(&p),
+            [
+                "tv/Show (2008)/extras/Inside Die Another Day - Part 1.mkv",
+                "tv/Show (2008)/extras/Inside Die Another Day - Part 2.mkv",
+                "tv/Show (2008)/extras/Inside Die Another Day - Play All.mkv",
+                "tv/Show (2008)/extras/Title Design.mkv",
+                // One name for a title of two angles: the disc's name, then the title, then MakeMKV's _tNN apart.
+                "tv/Show (2008)/extras/DIE_ANOTHER_DAY_DISC2 - Storyboard (title 5)_t12.mkv",
+                "tv/Show (2008)/extras/DIE_ANOTHER_DAY_DISC2 - Storyboard (title 5)_t13.mkv",
+            ]
+        );
+        assert_eq!(s(&p["moves"][2], "description"), "Inside Die Another Day - Play All");
+    }
+
+    #[test]
     fn two_discs_of_a_set_get_distinct_extras() {
         // Every disc of the set has volume name D1, so MakeMKV writes D1_t07.mkv on both.
         let none = HashMap::new();
         let mut a = plan_of("S2D3", &[(9, "D1_t07.mkv")]);
         let mut b = plan_of("S2D4", &[(9, "D1_t07.mkv")]);
-        name_extras(&mut a, "STARWARS_CLONE_WARS_S2_DISC_3", &none, &|_| false);
-        name_extras(&mut b, "STARWARS_CLONE_WARS_S2_DISC_4", &none, &|_| false);
+        name_extras(&mut a, "STARWARS_CLONE_WARS_S2_DISC_3", &none, &HashMap::new(), &|_| false);
+        name_extras(&mut b, "STARWARS_CLONE_WARS_S2_DISC_4", &none, &HashMap::new(), &|_| false);
         assert_eq!(dsts(&a), ["tv/Show (2008)/extras/STARWARS_CLONE_WARS_S2_DISC_3_t07.mkv"]);
         assert_eq!(dsts(&b), ["tv/Show (2008)/extras/STARWARS_CLONE_WARS_S2_DISC_4_t07.mkv"]);
         assert_ne!(dsts(&a), dsts(&b));
@@ -1126,7 +1195,7 @@ mod extras_tests {
         let d: HashMap<String, String> = [("9".to_string(), "Trailer".to_string()), ("10".to_string(), "Making Of".to_string())].into();
         let mut p = plan_of("X", &[(9, "D1_t07.mkv"), (10, "D1_t08.mkv"), (11, "D1_t09.mkv")]);
         // A Trailer.mkv from another disc of the set is already in the folder.
-        name_extras(&mut p, "SHOW_DISC_2", &d, &|x| x == "tv/Show (2008)/extras/Trailer.mkv");
+        name_extras(&mut p, "SHOW_DISC_2", &d, &HashMap::new(), &|x| x == "tv/Show (2008)/extras/Trailer.mkv");
         assert_eq!(
             dsts(&p),
             ["tv/Show (2008)/extras/SHOW_DISC_2 - Trailer.mkv", "tv/Show (2008)/extras/Making Of.mkv", "tv/Show (2008)/extras/SHOW_DISC_2_t09.mkv"]
@@ -1135,7 +1204,7 @@ mod extras_tests {
         // The same description twice on one disc.
         let d: HashMap<String, String> = [("1".to_string(), "Trailer".to_string()), ("2".to_string(), "Trailer".to_string())].into();
         let mut p = plan_of("X", &[(1, "a_t00.mkv"), (2, "a_t01.mkv")]);
-        name_extras(&mut p, "FILM", &d, &|_| false);
+        name_extras(&mut p, "FILM", &d, &HashMap::new(), &|_| false);
         assert_eq!(dsts(&p), ["tv/Show (2008)/extras/FILM - Trailer (title 1).mkv", "tv/Show (2008)/extras/FILM - Trailer (title 2).mkv"]);
     }
 
@@ -1267,7 +1336,7 @@ mod bonus_disc_tests {
     fn extras_disc_of_a_filed_film_goes_to_its_extras() {
         let files = [f(0, "Inception- Special Features_t00.mkv", 2700.0)];
         let have = Some(("movies/Inception (2010) {tmdb-27205}", true));
-        let (folder, moves, holds) = movie_moves(&files, 148.0 * 60.0, false, FOLDER, DST, "Inception", have);
+        let (folder, moves, holds) = movie_moves(&files, 148.0 * 60.0, false, false, FOLDER, DST, "Inception", have);
         assert!(holds.is_empty(), "{holds:?}");
         assert_eq!(folder, "movies/Inception (2010) {tmdb-27205}");
         assert_eq!(whats(&moves), [("extra".into(), "movies/Inception (2010) {tmdb-27205}/extras/Inception- Special Features_t00.mkv".into())]);
@@ -1276,7 +1345,7 @@ mod bonus_disc_tests {
     #[test]
     fn extras_disc_of_a_film_not_in_the_library_files_no_main_feature() {
         let files = [f(0, "B_t00.mkv", 1500.0), f(1, "B_t01.mkv", 2400.0)];
-        let (folder, moves, holds) = movie_moves(&files, 100.0 * 60.0, false, FOLDER, DST, "Inception", None);
+        let (folder, moves, holds) = movie_moves(&files, 100.0 * 60.0, false, false, FOLDER, DST, "Inception", None);
         assert!(holds.is_empty());
         assert_eq!(folder, FOLDER);
         assert!(moves.iter().all(|m| s(m, "what") == "extra" && s(m, "dst").starts_with("movies/Inception (2010)/extras/")), "{moves:?}");
@@ -1289,7 +1358,7 @@ mod bonus_disc_tests {
     fn extras_disc_of_a_loose_film_is_held_with_the_move() {
         let files = [f(0, "INCEPTION_t00.mkv", 688.0), f(1, "INCEPTION_t01.mkv", 3543.0)];
         let have = "movies/Inception {2010} {imdb-tt1375666}.mkv";
-        let (folder, moves, holds) = movie_moves(&files, 148.0 * 60.0, false, FOLDER, DST, "Inception", Some((have, false)));
+        let (folder, moves, holds) = movie_moves(&files, 148.0 * 60.0, false, false, FOLDER, DST, "Inception", Some((have, false)));
         assert_eq!(folder, "movies/Inception {2010} {imdb-tt1375666}");
         assert!(moves.iter().all(|m| s(m, "what") == "extra" && s(m, "dst").starts_with("movies/Inception {2010} {imdb-tt1375666}/extras/")), "{moves:?}");
         assert_eq!(hold_kinds(&json!({"hold": holds})), ["film_not_in_folder"]);
@@ -1299,7 +1368,7 @@ mod bonus_disc_tests {
         assert!(s(&holds[0], "message").contains("needs your yes"), "{holds:?}");
         // The film disc itself, the film loose: still `already_exists` only.
         let files = [f(0, "A_t00.mkv", 8880.0)];
-        let (_, _, holds) = movie_moves(&files, 148.0 * 60.0, false, FOLDER, DST, "Inception", Some((have, false)));
+        let (_, _, holds) = movie_moves(&files, 148.0 * 60.0, false, false, FOLDER, DST, "Inception", Some((have, false)));
         assert_eq!(hold_kinds(&json!({"hold": holds})), ["already_exists"]);
     }
 
@@ -1307,16 +1376,52 @@ mod bonus_disc_tests {
     #[test]
     fn film_disc_of_a_filed_film_is_still_held() {
         let files = [f(0, "A_t00.mkv", 8880.0), f(1, "A_t01.mkv", 120.0)];
-        let (_, moves, holds) = movie_moves(&files, 148.0 * 60.0, false, FOLDER, DST, "Inception", Some((FOLDER, true)));
+        let (_, moves, holds) = movie_moves(&files, 148.0 * 60.0, false, false, FOLDER, DST, "Inception", Some((FOLDER, true)));
         assert_eq!(hold_kinds(&json!({"hold": holds})), ["already_exists"]);
         assert_eq!(whats(&moves)[0], ("main feature".into(), DST.into()));
         assert_eq!(s(&moves[0], "src"), "/staging/D/A_t00.mkv");
     }
 
+    /// DIE_ANOTHER_DAY_DISC2-20261221-2148 as MakeMKV lists it (title 2 = seven featurettes and their play-all,
+    /// titles 3-15 shorter), the film (133 min) in the library as a folder. Production held it `already_exists`
+    /// with title 2's play-all as the main feature.
+    fn die_another_day_d2() -> Vec<Value> {
+        let mut files: Vec<Value> = [688.0, 545.0, 527.0, 389.0, 481.0, 798.0, 1465.0, 4893.0].iter().enumerate().map(|(i, l)| f(2, &format!("D_t{i:02}.mkv"), *l)).collect();
+        files.extend([(3, 263.0), (9, 598.0), (11, 173.0), (15, 71.0)].iter().enumerate().map(|(k, (t, l))| f(*t, &format!("D_t{:02}.mkv", 8 + k), *l)));
+        files
+    }
+
+    #[test]
+    fn a_play_all_of_one_titles_parts_is_not_the_film() {
+        let files = die_another_day_d2();
+        assert!(play_all_of_parts(&files, 7));
+        assert!((0..files.len()).filter(|&i| i != 7).all(|i| !play_all_of_parts(&files, i)));
+        assert_eq!(feature_title(&files, 133.0 * 60.0), None);
+        let have = Some(("movies/Die Another Day (2002)", true));
+        let (folder, moves, holds) = movie_moves(&files, 133.0 * 60.0, false, false, FOLDER, DST, "Die Another Day", have);
+        assert!(holds.is_empty(), "{holds:?}");
+        assert_eq!(folder, "movies/Die Another Day (2002)");
+        assert!(moves.iter().all(|m| s(m, "what") == "extra"));
+        // A film whose title is one long PGC and whose extras are another title is untouched.
+        let film = [f(1, "A_t00.mkv", 7980.0), f(2, "A_t01.mkv", 600.0), f(2, "A_t02.mkv", 700.0)];
+        assert_eq!(feature_title(&film, 133.0 * 60.0), Some(0));
+    }
+
+    #[test]
+    fn extras_only_answer_files_no_main_feature() {
+        // The identifier read the menus: a bonus disc, though one title is film-length (a long documentary).
+        let files = [f(1, "B_t00.mkv", 7200.0), f(2, "B_t01.mkv", 600.0)];
+        let (_, moves, holds) = movie_moves(&files, 133.0 * 60.0, false, true, FOLDER, DST, "Die Another Day", Some((FOLDER, true)));
+        assert!(holds.is_empty(), "{holds:?}");
+        assert!(moves.iter().all(|m| s(m, "what") == "extra"));
+        let (_, moves, _) = movie_moves(&files, 133.0 * 60.0, false, false, FOLDER, DST, "Die Another Day", None);
+        assert_eq!(s(&moves[0], "what"), "main feature");
+    }
+
     #[test]
     fn unreadable_main_feature_is_held_not_ripped() {
         let files = [f(0, "A_t00.mkv", 600.0)];
-        let (_, moves, holds) = movie_moves(&files, 148.0 * 60.0, true, FOLDER, DST, "Inception", None);
+        let (_, moves, holds) = movie_moves(&files, 148.0 * 60.0, true, false, FOLDER, DST, "Inception", None);
         assert_eq!(hold_kinds(&json!({"hold": holds})), ["not_ripped"]);
         assert!(moves.iter().all(|m| s(m, "what") == "extra"));
     }

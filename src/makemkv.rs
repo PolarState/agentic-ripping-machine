@@ -26,6 +26,9 @@ pub struct Title {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub playlist: Option<String>,
     pub makemkv_file: Option<String>,
+    /// TINFO 15: the angle this entry plays (MakeMKV lists a multi-angle DVD title once per angle, in order).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub angle: Option<u32>,
 }
 
 /// The MakeMKV source argument for an image: `file:` for a folder, `iso:` for an image file.
@@ -75,7 +78,7 @@ pub fn playlist_number(playlist: &str) -> Option<u32> {
 }
 
 /// The titles in `makemkvcon -r info` output, by MakeMKV index. Fields: 2 name, 8 chapters, 9 length,
-/// 10 size, 11 bytes, 16 source file (Blu-ray playlist or stream), 24 DVD title, 27 output file name.
+/// 10 size, 11 bytes, 15 angle, 16 source file (Blu-ray playlist or stream), 24 DVD title, 27 output file name.
 pub fn titles(info: &str) -> Vec<Title> {
     tinfo(info)
         .into_iter()
@@ -95,6 +98,7 @@ pub fn titles(info: &str) -> Vec<Title> {
                 bytes: digits(11).and_then(|v| v.parse().ok()),
                 playlist,
                 makemkv_file: f.get(&27).cloned(),
+                angle: digits(15).and_then(|v| v.parse().ok()),
             }
         })
         .collect()
@@ -180,6 +184,16 @@ pub fn parse_msg(line: &str) -> Option<Msg> {
 /// The messages in makemkvcon robot output.
 pub fn msgs(out: &str) -> Vec<Msg> {
     out.lines().filter_map(parse_msg).collect()
+}
+
+/// DVD titles MakeMKV skipped for a navigation error (MSG 3015 "Title #1 (2:03:25) was skipped due to navigation
+/// error"): (DVD title, length in seconds). MakeMKV will not rip them; `rip` tries ffmpeg instead (dr-7gc).
+pub fn skipped_titles(out: &str) -> Vec<(u32, u64)> {
+    msgs(out)
+        .iter()
+        .filter(|m| m.code == 3015)
+        .filter_map(|m| Some((m.params.first()?.trim().parse().ok()?, m.params.get(1).map(|l| hms(l)).unwrap_or(0))))
+        .collect()
 }
 
 /// Content hash failures: (stream file, byte offset in it), from MSG 5076 ("Hash check failed for file X at
@@ -272,6 +286,18 @@ pub fn mkv(src: &str, which: &str, out: &Path, minlength: u32) -> anyhow::Result
 mod tests {
     use super::*;
 
+    /// dr-7gc: MakeMKV's listing of MI2 (title 1, the film, skipped) and THOMAS_CROWN_AFFAIR_PANSCAN (no titles).
+    #[test]
+    fn skipped_titles_from_msg_3015() {
+        let mi2 = include_str!("../tests/fixtures/mi2_makemkv_info.txt");
+        assert_eq!(skipped_titles(mi2), vec![(1, 7405)]);
+        assert!(titles(mi2).iter().all(|t| t.dvd_title != Some(1)));
+        let tc = include_str!("../tests/fixtures/thomas_crown_makemkv_info.txt");
+        assert_eq!(skipped_titles(tc), vec![(1, 6801)]);
+        assert!(titles(tc).is_empty());
+        assert!(skipped_titles(DVD_INFO).is_empty());
+    }
+
     const BD_INFO: &str = include_str!("../tests/fixtures/bd_makemkv_info.txt");
     const BD_MSGS: &str = include_str!("../tests/fixtures/bd_decrypt_msgs.txt");
     const BD_ENOSPC: &str = include_str!("../tests/fixtures/bd_decrypt_enospc.txt");
@@ -290,6 +316,7 @@ SINFO:0,0,1,6201,"Video"
 TINFO:1,2,0,"The Princess Bride"
 TINFO:1,8,0,""
 TINFO:1,9,0,"0:02:31"
+TINFO:1,15,0,"2"
 TINFO:1,24,0,"5"
 TINFO:1,27,0,"The_Princess_Bride_t01.mkv"
 "#;
@@ -306,6 +333,7 @@ TINFO:1,27,0,"The_Princess_Bride_t01.mkv"
         assert_eq!(t[0].makemkv_file.as_deref(), Some("The_Princess_Bride_t00.mkv"));
         assert_eq!(t[1].chapters, None);
         assert_eq!(t[1].dvd_title, Some(5));
+        assert_eq!((t[0].angle, t[1].angle), (None, Some(2)));
         let v = serde_json::to_value(&t[1]).unwrap();
         assert!(v.get("bytes").is_none() && v.get("playlist").is_none());
         assert!(no_titles_error(DVD_INFO).is_none());

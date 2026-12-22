@@ -899,6 +899,11 @@ impl Ocr {
     /// Every line of text in an image, in reading order, with its score: RapidOCR's output before its
     /// text_score cut-off is applied by the caller (lines with empty text are already dropped).
     pub fn read_scored(&self, rgb: &image::RgbImage, limit_side_len: usize) -> anyhow::Result<Vec<(String, f32)>> {
+        Ok(self.read_boxes(rgb, limit_side_len)?.into_iter().map(|(t, s, _)| (t, s)).collect())
+    }
+
+    /// As `read_scored`, with each line's bounding box [x0, y0, x1, y1] in the given image's pixels.
+    pub fn read_boxes(&self, rgb: &image::RgbImage, limit_side_len: usize) -> anyhow::Result<Vec<(String, f32, [f64; 4])>> {
         prof::count_call();
         let mut t = Instant::now();
         let mut img = Img::from_rgb(rgb);
@@ -906,6 +911,7 @@ impl Ocr {
         // Global preprocessing: sides within 30-2000 px (multiples of 32 when resized), and vertical padding of
         // very wide or short images.
         let (h, w) = (img.h, img.w);
+        let (w0, h0) = (w as f64, h as f64);
         let fit = |img: &Img, ratio: f64| {
             let rh = (rint((img.h as f64 * ratio).trunc() / 32.0) * 32.0) as usize;
             let rw = (rint((img.w as f64 * ratio).trunc() / 32.0) * 32.0) as usize;
@@ -918,6 +924,7 @@ impl Ocr {
             let m = img.h.min(img.w) as f64;
             img = fit(&img, 30.0 / m);
         }
+        let mut pad_y = 0.0;
         if img.h <= 30 || img.w as f64 / img.h as f64 > 8.0 {
             let new_h = ((img.w as f64 / 8.0) as usize).max(30) * 2;
             let pad = (new_h as i64 - img.h as i64).unsigned_abs() as usize / 2;
@@ -925,7 +932,9 @@ impl Ocr {
             data.extend_from_slice(&img.data);
             data.extend(std::iter::repeat_n(0u8, pad * img.w * 3));
             img = Img { w: img.w, h: img.h + 2 * pad, data };
+            pad_y = pad as f64;
         }
+        let (sx, sy) = (w0 / img.w as f64, h0 / (img.h as f64 - 2.0 * pad_y));
         prof::lap(1, &mut t);
         let boxes = self.detect(&img, limit_side_len)?;
         if boxes.is_empty() {
@@ -936,7 +945,18 @@ impl Ocr {
         prof::lap(5, &mut t);
         self.classify(&mut crops)?;
         let lines = self.recognize(&crops)?;
-        Ok(lines.into_iter().filter(|(t, s)| !t.trim().is_empty() && *s >= TEXT_SCORE).collect())
+        Ok(lines
+            .into_iter()
+            .zip(&boxes)
+            .filter(|((t, s), _)| !t.trim().is_empty() && *s >= TEXT_SCORE)
+            .map(|((t, s), b)| {
+                let xs = b.iter().map(|p| p[0]);
+                let ys = b.iter().map(|p| p[1] - pad_y);
+                let (x0, x1) = (xs.clone().fold(f64::MAX, f64::min), xs.fold(f64::MIN, f64::max));
+                let (y0, y1) = (ys.clone().fold(f64::MAX, f64::min), ys.fold(f64::MIN, f64::max));
+                (t, s, [x0 * sx, y0 * sy, x1 * sx, y1 * sy])
+            })
+            .collect())
     }
 }
 

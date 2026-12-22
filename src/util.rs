@@ -91,3 +91,45 @@ pub fn makemkvcon() -> String {
     let m = &crate::config::get().paths.makemkvcon;
     if m.is_empty() { MAKEMKVCON_DEFAULT.into() } else { m.clone() }
 }
+
+/// An exclusive flock on a file, released when dropped. Dropping unlocks it rather than only closing the file: the
+/// lock belongs to the open file, and a child another thread is starting holds a copy of it until it execs.
+pub struct FileLock(std::fs::File);
+
+impl FileLock {
+    /// Lock `p` (created if missing) without waiting; None when it is locked already.
+    pub fn take(p: &std::path::Path) -> std::io::Result<Option<FileLock>> {
+        use std::os::fd::AsRawFd;
+        let f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(p)?;
+        // SAFETY: flock on an owned, open descriptor.
+        let r = unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
+        Ok((r == 0).then(|| FileLock(f)))
+    }
+}
+
+impl Drop for FileLock {
+    fn drop(&mut self) {
+        use std::os::fd::AsRawFd;
+        // SAFETY: flock on an owned, open descriptor.
+        unsafe {
+            libc::flock(self.0.as_raw_fd(), libc::LOCK_UN);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Dropping releases the lock even while a copy of the descriptor (a fork's, here a dup) is still open.
+    #[test]
+    fn file_lock_is_released_with_a_copy_open() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("lock");
+        let l = FileLock::take(&p).unwrap().unwrap();
+        assert!(FileLock::take(&p).unwrap().is_none());
+        let _copy = l.0.try_clone().unwrap();
+        drop(l);
+        assert!(FileLock::take(&p).unwrap().is_some());
+    }
+}

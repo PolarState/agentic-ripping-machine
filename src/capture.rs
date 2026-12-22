@@ -2,7 +2,9 @@
 //!
 //! DVD: CSS authentication through libdvdcss (its key cache is written into the image folder), then ddrescue:
 //! pass 1 copies everything readable, skipping slow stretches so the healthy part comes first; pass 2 retries
-//! what is left. A DVD image is still CSS-scrambled; dvdcss/ holds the keys every later reader needs.
+//! what is left. A DVD image is still CSS-scrambled; dvdcss/ holds the keys every later reader needs. Before the
+//! eject, check_navs compares every NAV pack's own address with where it lies (src/navcheck.rs): stretches holding
+//! other sectors' data are marked unread in disc.map and read again; while any is left the capture is not verified.
 //!
 //! Blu-ray: first discatt.dat, the file in which MakeMKV keeps the disc's AACS Volume ID (only the drive gives it
 //! out; with it a raw image can be decrypted offline). Then the same ddrescue passes, the drive in LibreDrive mode
@@ -29,7 +31,7 @@ use serde_json::{Value, json};
 
 use crate::ddrescue::{self, SECTOR, StopRules};
 use crate::drive::{self, Kind};
-use crate::{config, makemkv, udf, util};
+use crate::{config, makemkv, navcheck, udf, util};
 
 const GIB: u64 = 1 << 30;
 const DISCATT_WAIT: Duration = Duration::from_secs(300);
@@ -37,6 +39,8 @@ const DISCATT_WAIT: Duration = Duration::from_secs(300);
 pub const BD_MIN_TITLE_S: u32 = 60;
 /// Re-reads go in chunks of this many sectors.
 const REPAIR_CHUNK: u64 = 32;
+/// Sectors in a DVD ECC block: a stretch the NAV pack check found is re-read in reads of this size.
+const ECC_SECTORS: u64 = 16;
 /// Free space left over after a Blu-ray decrypt (the disk must not fill to the last byte).
 const SPACE_MARGIN: u64 = 2 * GIB;
 
@@ -241,11 +245,11 @@ fn ddrescue_passes(
 
 // ---------------------------------------------------------------- DVD
 
-fn capture_dvd(dev: &str, out: &Path, label: &str, log: &mut File, retry_minutes: u64) -> anyhow::Result<serde_json::Map<String, Value>> {
+/// Open the disc through libdvdcss: that authenticates the drive (it then serves sectors to plain reads) and writes
+/// the title keys into the image's own key cache.
+fn css_auth(dev: &str, out: &Path, log: &mut File) -> anyhow::Result<Value> {
     let keys = out.join("dvdcss");
     fs::create_dir_all(&keys)?;
-    // Opening the disc through libdvdcss authenticates the drive (it then serves sectors to plain reads) and
-    // writes the title keys into the image's own key cache.
     let t0 = Instant::now();
     let r = util::run(
         Command::new("lsdvd").args(["-a", "-s", dev]).env("DVDCSS_CACHE", &keys).env("DVDCSS_VERBOSE", "2"),
@@ -255,12 +259,169 @@ fn capture_dvd(dev: &str, out: &Path, label: &str, log: &mut File, retry_minutes
     let secs = t0.elapsed().as_secs();
     let stderr = util::lossy(&r.stderr);
     writeln!(log, "\n== {} lsdvd (CSS authentication, exit {code}, {secs} s)\n{}", util::now(), util::tail(&stderr, 20000))?;
+    Ok(json!({"exit": code, "seconds": secs}))
+}
+
+fn capture_dvd(dev: &str, out: &Path, label: &str, log: &mut File, retry_minutes: u64) -> anyhow::Result<serde_json::Map<String, Value>> {
     let mut res = serde_json::Map::new();
-    res.insert("auth".into(), json!({"exit": code, "seconds": secs}));
+    res.insert("auth".into(), css_auth(dev, out, log)?);
     ddrescue_passes(dev, out, log, retry_minutes, &mut res, |stats| {
         write_json(&out.join("pass1.json"), &json!({"label": label, "kind": "dvd", "finished": util::now(), "map": stats.brief()}))
     })?;
+    if config::get().capture.nav_check {
+        // before the eject: re-reads need the disc
+        res.insert("nav_check".into(), check_navs(Some(dev), out, log, retry_minutes));
+        res.insert("map".into(), serde_json::to_value(ddrescue::map_stats(&out.join("disc.map"))?)?);
+    }
     Ok(res)
+}
+
+/// Mark stretches of the image unread in its ddrescue map (nothing without a map); the sectors marked.
+fn mark_unread(out: &Path, stretches: &[navcheck::Stretch]) -> anyhow::Result<u64> {
+    let mapf = out.join("disc.map");
+    if !mapf.exists() {
+        return Ok(0);
+    }
+    let areas: Vec<(u64, u64)> = stretches.iter().map(|s| (s.first_sector * SECTOR, (s.last_sector + 1) * SECTOR)).collect();
+    let (text, marked) = ddrescue::mark_untried(&fs::read_to_string(&mapf)?, &areas)?;
+    if marked > 0 {
+        let tmp = out.join("disc.map.new");
+        fs::write(&tmp, text)?;
+        fs::rename(&tmp, &mapf)?;
+    }
+    Ok(marked / SECTOR)
+}
+
+/// Check the image's NAV packs; while the disc is in the drive (`dev`), read the stretches holding other sectors'
+/// data again, one ECC block at a time, until none is left, a round leaves as much as before (the drive returns
+/// the same again: another drive may not), or `repair_rounds` is reached. What is left stays marked unread in
+/// disc.map, so the disc inserted again (in any drive) continues there. The result, with `error` when the check
+/// itself failed, goes into summary.json (runs[-1].nav_check; see nav_unverified).
+fn check_navs(dev: Option<&str>, out: &Path, log: &mut File, retry_minutes: u64) -> Value {
+    let (iso, mapf) = (out.join("disc.iso"), out.join("disc.map"));
+    let c = &config::get().capture;
+    let mut rounds: Vec<Value> = Vec::new();
+    let r = (|log: &mut File| -> anyhow::Result<navcheck::Report> {
+        let mut r = navcheck::check(&iso)?;
+        log_line(log, &format!("NAV pack check: {}", serde_json::to_string(&r)?));
+        while let Some(dev) = dev {
+            if r.misplaced.is_empty() || rounds.len() >= c.repair_rounds as usize || !mapf.exists() {
+                break;
+            }
+            mark_unread(out, &r.misplaced)?;
+            let args = ["-c".to_string(), ECC_SECTORS.to_string(), "-r".into(), c.retries.to_string()];
+            let run = ddrescue::run(dev, &iso, &mapf, &args, log, &rules_pass2(retry_minutes))?;
+            let next = navcheck::check(&iso)?;
+            log_line(log, &format!("NAV pack check after a re-read: {}", serde_json::to_string(&next)?));
+            rounds.push(json!({"misplaced_nav_packs": r.misplaced_nav_packs, "misplaced_sectors": r.misplaced_sectors, "misplaced": r.misplaced, "reread": run}));
+            let better = next.misplaced_sectors < r.misplaced_sectors;
+            r = next;
+            if !better {
+                break;
+            }
+        }
+        mark_unread(out, &r.misplaced)?;
+        Ok(r)
+    })(log);
+    let mut v = match r.and_then(|r| Ok(serde_json::to_value(r)?)) {
+        Ok(v) => v,
+        Err(e) => {
+            log_line(log, &format!("NAV pack check failed: {e:#}"));
+            json!({"error": format!("{e:#}")})
+        }
+    };
+    v["rounds"] = json!(rounds);
+    v
+}
+
+/// Why a DVD's NAV pack check (summary.json runs[-1].nav_check) does not verify the capture; None: every NAV pack
+/// lies where its address says.
+pub fn nav_unverified(n: &Value) -> Option<String> {
+    if let Some(e) = n.get("error").and_then(Value::as_str) {
+        return Some(format!("the NAV pack check failed: {e}"));
+    }
+    let list = n["misplaced"].as_array().filter(|l| !l.is_empty())?;
+    let mut at: Vec<String> = list.iter().take(5).map(|s| format!("{}-{}", s["first_sector"], s["last_sector"])).collect();
+    if list.len() > at.len() {
+        at.push(format!("{} more", list.len() - at.len()));
+    }
+    Some(format!(
+        "the drive returned other sectors' data without an error: {} of {} NAV packs carry another place's address, disc sectors {} are marked unread; insert the disc again, in another drive if there is one, to read them",
+        n["misplaced_nav_packs"],
+        n["nav_packs"],
+        at.join(", ")
+    ))
+}
+
+/// Put a DVD's NAV pack check result (None: capture.nav_check is off) into summary.json's `verified`, `unverified` and
+/// last.errors. `verified` is true only when nothing is unread either; a DVD with only unread sectors has no
+/// `verified`: it is processed as far as it was read. Returns why it is not verified.
+fn mark_navs(s: &mut Value, n: Option<&Value>) -> Option<String> {
+    let old = s["unverified"].as_str().map(String::from);
+    if let Some(last) = s["last"].as_object_mut()
+        && let Some(e) = last.get_mut("errors").and_then(Value::as_array_mut)
+    {
+        e.retain(|x| x.as_str() != old.as_deref());
+        if e.is_empty() {
+            last.remove("errors");
+        }
+    }
+    let reason = n.and_then(nav_unverified);
+    if reason.is_some() || (n.is_some() && s["last"]["unread_bytes"] == 0) {
+        mark_verified(s, reason.as_deref());
+    } else if let Some(o) = s.as_object_mut() {
+        o.remove("verified");
+        o.remove("unverified");
+    }
+    reason
+}
+
+/// The map's totals as summary.json keeps them under `last`.
+fn last_totals(map: &Value) -> Value {
+    json!({"rescued_bytes": map["rescued_bytes"], "unread_bytes": map["unread_bytes"], "bad_areas": map["bad_areas"]})
+}
+
+/// `finish` for a DVD: the NAV pack check, unless the capture has a clean one, re-reading from `dev` if given. For
+/// images made before the check existed too.
+fn finish_dvd(out: &Path, dev: Option<&str>, mut summary: Value) -> anyhow::Result<Option<Value>> {
+    let _lock = lock_folder(out)?.ok_or_else(|| anyhow!("{}: a capture holds it", out.display()))?;
+    let sf = out.join("summary.json");
+    if !config::get().capture.nav_check {
+        if summary.get("verified").is_some() {
+            mark_navs(&mut summary, None);
+            write_json(&sf, &summary)?;
+        }
+        return Ok(None);
+    }
+    let done = summary["runs"].as_array().and_then(|r| r.last()).map(|r| r["nav_check"].clone()).unwrap_or(Value::Null);
+    if dev.is_none() && done.is_object() && nav_unverified(&done).is_none() {
+        return Ok(Some(done));
+    }
+    let mut log = OpenOptions::new().create(true).append(true).open(out.join("capture.log"))?;
+    if let Some(dev) = dev {
+        let disc = read_json(&out.join("disc.json"))?;
+        if !same_disc(&disc, &drive::disc_info(dev)) {
+            bail!("the disc in {dev} is not the one {} was made from ({}, {})", out.display(), disc["ID_FS_LABEL"], disc["ID_FS_UUID"]);
+        }
+        css_auth(dev, out, &mut log)?;
+    }
+    let n = check_navs(dev, out, &mut log, config::get().capture.retry_minutes);
+    if let Ok(m) = ddrescue::map_stats(&out.join("disc.map")) {
+        let totals = last_totals(&serde_json::to_value(m)?);
+        if !summary["last"].is_object() {
+            summary["last"] = json!({});
+        }
+        summary["last"].as_object_mut().unwrap().extend(totals.as_object().unwrap().clone());
+    }
+    if let Some(run) = summary["runs"].as_array_mut().and_then(|r| r.last_mut()) {
+        run["nav_check"] = n.clone();
+    }
+    let reason = mark_navs(&mut summary, Some(&n));
+    write_json(&sf, &summary)?;
+    match reason {
+        Some(r) => bail!("capture {} is not verified: {r}", out.display()),
+        None => Ok(Some(n)),
+    }
 }
 
 // ---------------------------------------------------------------- Blu-ray: raw image + discatt.dat
@@ -603,14 +764,11 @@ fn not_started(msg: impl Into<String>) -> anyhow::Error {
 
 /// An exclusive hold on a capture folder while a capture writes it (flock on its .capture.lock), so another
 /// drive does not resume it meanwhile. Released when dropped or when the process ends.
-pub struct FolderLock(#[allow(dead_code)] File);
+pub struct FolderLock(#[allow(dead_code)] util::FileLock);
 
 /// The folder's lock, None when another capture holds it.
 pub fn lock_folder(out: &Path) -> anyhow::Result<Option<FolderLock>> {
-    let f = OpenOptions::new().create(true).truncate(false).write(true).open(out.join(".capture.lock"))?;
-    // SAFETY: flock on an owned, open descriptor.
-    let r = unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
-    Ok((r == 0).then_some(FolderLock(f)))
+    Ok(util::FileLock::take(&out.join(".capture.lock"))?.map(FolderLock))
 }
 
 /// Whether disc.json (an image folder's) is of the disc `info` describes: the same label, size and UUID (a
@@ -737,14 +895,16 @@ pub fn capture(dev: &str, retry_minutes: Option<u64>) -> anyhow::Result<PathBuf>
     };
     run_info.extend(res);
     run_info.insert("finished".into(), json!(util::now()));
-    let map = &run_info["map"];
-    let last = json!({"rescued_bytes": map["rescued_bytes"], "unread_bytes": map["unread_bytes"], "bad_areas": map["bad_areas"]});
+    let last = last_totals(&run_info["map"]);
     let mut summary = summary_with(prior, &info, &started, Value::Object(run_info), last);
     let this_run = summary["runs"].as_array().and_then(|r| r.last()).cloned().unwrap_or(Value::Null);
-    let reason = (info.kind == Kind::Bluray).then(|| unverified(&this_run["backup"])).flatten();
-    if info.kind == Kind::Bluray {
+    let reason = if info.kind == Kind::Bluray {
+        let reason = unverified(&this_run["backup"]);
         mark_verified(&mut summary, reason.as_deref());
-    }
+        reason
+    } else {
+        mark_navs(&mut summary, this_run.get("nav_check"))
+    };
     write_json(&out.join("summary.json"), &summary)?;
     if let Some(r) = reason {
         bail!("capture {} is not verified: {r}", out.display());
@@ -777,7 +937,7 @@ fn record_titles(out: &Path, b: &Value) -> anyhow::Result<()> {
     write_json(&out.join("pass1.json"), &json!({"label": s["label"], "kind": "bluray", "finished": util::now(), "titles_ok": ok && reason.is_none()}))
 }
 
-/// summary.json `verified` (Blu-ray: the offline decrypt ran to the end; see unverified), with `unverified` the
+/// summary.json `verified` (Blu-ray: the offline decrypt ran to the end, see unverified; DVD: see mark_navs), with `unverified` the
 /// reason when false, also put first in last.errors (where disc_titles shows it and retention sees it).
 fn mark_verified(s: &mut Value, reason: Option<&str>) {
     let o = s.as_object_mut().expect("summary is an object");
@@ -798,13 +958,14 @@ fn mark_verified(s: &mut Value, reason: Option<&str>) {
 /// The part of a capture that needs no disc (Blu-ray: decrypt into titles/, re-reading bad spots from `dev` if given).
 /// If verify_and_repair did not already make titles/ while the disc was in (or with `dev`, to re-read again, e.g.
 /// after cleaning the disc), decrypt disc.iso into titles/. Then pass1.json (the identifier can start). Errors land
-/// in summary.json (last.errors), where disc_titles shows them. A DVD needs nothing: None. A capture that is not
+/// in summary.json (last.errors), where disc_titles shows them. A DVD gets its NAV pack check (finish_dvd; None when
+/// capture.nav_check is off). A Blu-ray capture that is not
 /// verified (a decrypt that failed or could not write its titles) is decrypted again; if it still is not, the
 /// reason goes into summary.json (`verified` false) and finish fails.
 pub fn finish(out: &Path, dev: Option<&str>) -> anyhow::Result<Option<serde_json::Value>> {
     let summary = read_json(&out.join("summary.json"))?;
     if summary["kind"] != "bluray" {
-        return Ok(None);
+        return finish_dvd(out, dev, summary);
     }
     let mut b = summary["runs"].as_array().and_then(|r| r.last()).map(|r| r["backup"].clone()).unwrap_or(Value::Null);
     if b.is_null() || dev.is_some() || !out.join("titles/index.json").exists() || unverified(&b).is_some() {
@@ -835,7 +996,7 @@ pub fn cli_capture(args: &[String]) -> anyhow::Result<()> {
     let dev = dev.ok_or_else(|| anyhow!("usage: capture DEVICE [--retry-minutes N]"))?;
     let out = capture(&dev, retry)?;
     println!("{}", out.display());
-    // capture() already decrypted and verified a Blu-ray (with re-reads) while the disc was in the drive.
+    // capture() already verified the image (with re-reads) while the disc was in the drive.
     finish(&out, None)?;
     // Eject like `watch` does (capture.eject), so the drive is free for the next disc while the image waits
     // to be identified and ripped.
@@ -845,7 +1006,7 @@ pub fn cli_capture(args: &[String]) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// `finish FOLDER [--device DEV]`: prints the decrypt result (null for a DVD).
+/// `finish FOLDER [--device DEV]`: prints the decrypt result (DVD: the NAV pack check).
 pub fn cli_finish(args: &[String]) -> anyhow::Result<()> {
     let (mut folder, mut dev) = (None, None);
     let mut it = args.iter();
@@ -1016,6 +1177,63 @@ mod tests {
         let s = read_json(&d.path().join("summary.json")).unwrap();
         assert_eq!(s["verified"], true);
         assert!(s.get("unverified").is_none() && s["last"].get("errors").is_none());
+    }
+
+    fn nav(lbn: u32) -> Vec<u8> {
+        let mut s = vec![0u8; SECTOR as usize];
+        s[14..18].copy_from_slice(&[0, 0, 1, 0xBB]);
+        s[0x26..0x2A].copy_from_slice(&[0, 0, 1, 0xBF]);
+        s[0x2D..0x31].copy_from_slice(&lbn.to_be_bytes());
+        s
+    }
+
+    /// `finish` on a DVD image with a NAV pack from elsewhere: marked unread in the map, not verified, and so a
+    /// capture the disc inserted again continues; once the sectors are right it is verified.
+    #[test]
+    fn finish_checks_a_dvd() {
+        let t = tempfile::tempdir().unwrap();
+        let out = folder(t.path(), "X-20261222-0454", "38725e7a00000000", 409_600, "# Mapfile\n0x0 + 1\n0x0 0x64000 +\n", true);
+        let mut img = vec![0u8; 200 * SECTOR as usize];
+        for (at, lbn) in [(10usize, 0u32), (50, 40), (90, 7), (130, 120), (170, 160)] {
+            img[at * 2048..(at + 1) * 2048].copy_from_slice(&nav(lbn));
+        }
+        fs::write(out.join("disc.iso"), &img).unwrap();
+        let label = "LOGICAL\\ VOLUME\\ IDENTIFIER";
+        let info = disc(label, Some("38725e7a00000000"), 409_600);
+        assert!(resume_candidates(t.path(), &info).is_empty());
+        let e = finish(&out, None).unwrap_err().to_string();
+        assert!(e.contains("1 of 5 NAV packs carry another place's address, disc sectors 51-129 are marked unread"), "{e}");
+        let s = read_json(&out.join("summary.json")).unwrap();
+        assert_eq!(s["verified"], false);
+        assert_eq!(s["last"]["unread_bytes"], 79 * 2048);
+        assert_eq!(s["last"]["errors"], json!([s["unverified"]]));
+        assert_eq!(s["runs"][0]["nav_check"]["misplaced"], json!([{"first_sector": 51, "last_sector": 129, "nav_packs": 1}]));
+        let m = ddrescue::map_stats(&out.join("disc.map")).unwrap();
+        assert_eq!((m.by_status.untried, m.bad_areas), (79 * 2048, 1));
+        assert_eq!(resume_candidates(t.path(), &info), vec![out.clone()]);
+        // read right, as another drive's re-read leaves it
+        img[90 * 2048..91 * 2048].copy_from_slice(&nav(80));
+        fs::write(out.join("disc.iso"), &img).unwrap();
+        fs::write(out.join("disc.map"), "# Mapfile\n0x0 + 1\n0x0 0x64000 +\n").unwrap();
+        assert_eq!(finish(&out, None).unwrap().unwrap()["misplaced"], json!([]));
+        let s = read_json(&out.join("summary.json")).unwrap();
+        assert_eq!((&s["verified"], &s["last"]["unread_bytes"]), (&json!(true), &json!(0)));
+        assert!(s.get("unverified").is_none() && s["last"].get("errors").is_none());
+        assert!(resume_candidates(t.path(), &info).is_empty());
+    }
+
+    #[test]
+    fn nav_check_results() {
+        assert!(nav_unverified(&json!({"error": "x"})).unwrap().contains("check failed: x"));
+        assert!(nav_unverified(&json!({"misplaced": [], "nav_packs": 0})).is_none());
+        // sectors the drive could not read, nothing misplaced: neither verified nor refused, as before the check
+        let mut s = json!({"last": {"unread_bytes": 2048}, "verified": true});
+        assert!(mark_navs(&mut s, Some(&json!({"misplaced": []}))).is_none());
+        assert!(s.get("verified").is_none());
+        // the check switched off clears its refusal, and no other error
+        let mut s = json!({"last": {"unread_bytes": 0, "errors": ["r", "other"]}, "verified": false, "unverified": "r"});
+        assert!(mark_navs(&mut s, None).is_none());
+        assert_eq!(s, json!({"last": {"unread_bytes": 0, "errors": ["other"]}}));
     }
 
     #[test]
